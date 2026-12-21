@@ -342,7 +342,7 @@ function parseEditorDom(
         baseStyle: CharStyle,
         overrideAlign?: AlignType
 ): { paragraphs: DomParagraph[]; segments: DomTextSegment[] } {
-    const blockSelector = "div,p,li,h1,h2,h3,h4,h5,h6,blockquote";
+    const blockSelector = "div,p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote";
     const allBlocks = Array.from(host.querySelectorAll<HTMLElement>(blockSelector));
     const leafBlocks = allBlocks.filter(
         (el) => !Array.from(el.children).some((c) => c.matches(blockSelector))
@@ -1376,9 +1376,39 @@ export function CanvasRichEditor({
             const keyLower = e.key.toLowerCase();
 
             // Tab / Shift+Tab: indent/outdent inside editor instead of moving DOM focus
-            if (e.key === "Tab") {
+            if (e.key === "Tab" || e.code === "Tab") {
                 e.preventDefault();
                 e.stopPropagation();
+
+                // Inside a table: Tab / Shift+Tab moves to next / previous cell
+                const selForTab = window.getSelection();
+                if (selForTab && selForTab.rangeCount > 0) {
+                    const startNode = selForTab.getRangeAt(0).startContainer;
+                    const startEl =
+                        startNode.nodeType === Node.ELEMENT_NODE
+                            ? (startNode as HTMLElement)
+                            : startNode.parentElement;
+                    const curCell = startEl?.closest?.("td, th") as HTMLTableCellElement | null;
+                    const curTable = curCell?.closest?.("table");
+                    if (curCell && curTable) {
+                        const allCells = Array.from(
+                            curTable.querySelectorAll<HTMLTableCellElement>("td, th")
+                        );
+                        const ci = allCells.indexOf(curCell);
+                        const nextCell = allCells[ci + (e.shiftKey ? -1 : 1)];
+                        if (nextCell) {
+                            const inner = nextCell.querySelector<HTMLElement>("div, p") ?? nextCell;
+                            const nr = document.createRange();
+                            nr.selectNodeContents(inner);
+                            nr.collapse(false);
+                            selForTab.removeAllRanges();
+                            selForTab.addRange(nr);
+                            host.focus({ preventScroll: true });
+                            document.dispatchEvent(new Event("selectionchange"));
+                        }
+                        return;
+                    }
+                }
 
                 if (e.shiftKey) {
                     const sel = window.getSelection();
@@ -1787,13 +1817,13 @@ export function CanvasRichEditor({
 
         const paddingX = 8;
         const stylePaddingTop =
-        typeof style.paddingTop === "number"
-        ? style.paddingTop
-        : parseFloat(String(style.paddingTop || 6)) || 6;
+            typeof style.paddingTop === "number"
+                ? style.paddingTop
+                : parseFloat(String(style.paddingTop ?? 0)) || 0;
         const styleMarginTop =
-        typeof style.marginTop === "number"
-        ? style.marginTop
-        : parseFloat(String(style.marginTop || 0)) || 0;
+            typeof style.marginTop === "number"
+                ? style.marginTop
+                : parseFloat(String(style.marginTop ?? 0)) || 0;
 
         // Derive ascender offset from font metrics when available so Write & Preview align identically
         const sampleGlyph = shapedState.runGlyphsPerPara
@@ -1808,9 +1838,13 @@ export function CanvasRichEditor({
         const rightEdgeX = size.width - paddingX;
         const effectiveLineHeight = Math.max(lineHeightMult, 1.05) * baseFontSize;
 
+        const hasTable = shapedState.paragraphs.some(
+            (para) => !!para.blockEl?.closest?.("td, th")
+        );
         const lc = layoutCacheRef.current;
         let allLines: VisualLine[];
         if (
+            !hasTable &&
             lc.state === shapedState &&
             lc.width === size.width &&
             lc.fontSize === baseFontSize &&
@@ -1825,17 +1859,67 @@ export function CanvasRichEditor({
                 baseFontSize * 0.85,
                 stylePaddingTop + styleMarginTop + ascenderPx
             );
+            const canvasRectForLayout = hasTable ? canvas.getBoundingClientRect() : null;
+            const scaleXLayout =
+                canvasRectForLayout && canvasRectForLayout.width > 0
+                    ? size.width / canvasRectForLayout.width
+                    : 1;
+            const scaleYLayout =
+                canvasRectForLayout && canvasRectForLayout.height > 0
+                    ? size.height / canvasRectForLayout.height
+                    : 1;
+            const cellBaselines = new Map<HTMLTableCellElement, number>();
+            const tableShiftMap = new Map<HTMLTableElement, number>();
 
             shapedState.paragraphs.forEach((para, idx) => {
                 const runGlyphs = shapedState.runGlyphsPerPara[idx] ?? [];
+                const cellEl = hasTable
+                    ? (para.blockEl?.closest?.("td, th") as HTMLTableCellElement | null)
+                    : null;
+
+                let pPadX = paddingX;
+                let pMaxW = maxLineWidth;
+                let pRightX = rightEdgeX;
+                let pBaseY = currentBaselineY;
+
+                if (cellEl && canvasRectForLayout) {
+                    const tblEl = cellEl.closest("table");
+                    let shiftY = 0;
+                    if (tblEl) {
+                        if (!tableShiftMap.has(tblEl)) {
+                            const tr = tblEl.getBoundingClientRect();
+                            const domTop = (tr.top - canvasRectForLayout.top) * scaleYLayout;
+                            // Ensure table always starts cleanly below any preceding canvas text line
+                            const minTop = currentBaselineY - ascenderPx + 4;
+                            tableShiftMap.set(tblEl, Math.max(0, minTop - domTop));
+                        }
+                        shiftY = tableShiftMap.get(tblEl) ?? 0;
+                    }
+                    const cr = cellEl.getBoundingClientRect();
+                    const cellLeft = (cr.left - canvasRectForLayout.left) * scaleXLayout + 6;
+                    const cellRight = (cr.right - canvasRectForLayout.left) * scaleXLayout - 6;
+                    const cellTop = (cr.top - canvasRectForLayout.top) * scaleYLayout + shiftY + 4;
+                    const cellBottom = (cr.bottom - canvasRectForLayout.top) * scaleYLayout + shiftY;
+                    pPadX = cellLeft;
+                    pRightX = Math.max(cellLeft + 12, cellRight);
+                    pMaxW = Math.max(12, pRightX - pPadX);
+                    pBaseY =
+                        cellBaselines.get(cellEl) ??
+                        cellTop + ascenderPx;
+                    // Push normal flow cursor below this table
+                    if (cellBottom + 8 + ascenderPx > currentBaselineY) {
+                        currentBaselineY = cellBottom + 8 + ascenderPx;
+                    }
+                }
+
                 const wrapped = wrapParagraphRuns(
                     para,
                     runGlyphs,
                     baseCharStyle,
-                    paddingX,
-                    maxLineWidth,
-                    rightEdgeX,
-                    currentBaselineY,
+                    pPadX,
+                    pMaxW,
+                    pRightX,
+                    pBaseY,
                     effectiveLineHeight
                 );
                 allLines.push(...wrapped);
@@ -1844,27 +1928,81 @@ export function CanvasRichEditor({
                         (mx, g) => Math.max(mx, g.style.fontSize),
                         para.effectiveFontSize || baseFontSize
                     );
-                    wl.baselineY = currentBaselineY;
+                    wl.baselineY = pBaseY;
                     const paraLhRaw = parseFloat(para.blockEl?.style?.lineHeight || "");
-                    const effParaLh = Number.isFinite(paraLhRaw) && paraLhRaw >= 0.8 && paraLhRaw <= 5
-                        ? paraLhRaw
-                        : lineHeightMult;
-                    currentBaselineY += Math.max(effParaLh, 1.05) * lineMaxFs;
+                    const effParaLh =
+                        Number.isFinite(paraLhRaw) && paraLhRaw >= 0.8 && paraLhRaw <= 5
+                            ? paraLhRaw
+                            : lineHeightMult;
+                    pBaseY += Math.max(effParaLh, 1.05) * lineMaxFs;
+                }
+
+                if (cellEl) {
+                    cellBaselines.set(cellEl, pBaseY);
+                } else {
+                    currentBaselineY = pBaseY;
                 }
             });
 
-            layoutCacheRef.current = {
-                state: shapedState,
-                width: size.width,
-                fontSize: baseFontSize,
-                lh: effectiveLineHeight,
-                pt: stylePaddingTop,
-                mt: styleMarginTop,
-                lines: allLines,
-            };
+            if (!hasTable) {
+                layoutCacheRef.current = {
+                    state: shapedState,
+                    width: size.width,
+                    fontSize: baseFontSize,
+                    lh: effectiveLineHeight,
+                    pt: stylePaddingTop,
+                    mt: styleMarginTop,
+                    lines: allLines,
+                };
+            }
         }
 
         visualLinesRef.current = allLines;
+
+        // Draw table cell backgrounds & borders synced below any preceding canvas line
+        const hostForTables = hostRef.current;
+        if (hostForTables) {
+            const tables = hostForTables.querySelectorAll<HTMLTableElement>("table");
+            if (tables.length > 0) {
+                const canvasRect = canvas.getBoundingClientRect();
+                const sxT = canvasRect.width > 0 ? size.width / canvasRect.width : 1;
+                const syT = canvasRect.height > 0 ? size.height / canvasRect.height : 1;
+                // Find lowest non-table line baseline above the first table
+                const firstTable = tables[0];
+                let minTableTop = stylePaddingTop + styleMarginTop;
+                for (const ln of allLines) {
+                    const bEl = (ln as any).blockEl as HTMLElement | undefined;
+                    if (bEl && bEl.closest("table")) continue;
+                    // Fallback: use table's own first-cell line top minus padding
+                    if (ln.baselineY < ((firstTable.getBoundingClientRect().top - canvasRect.top) * syT) + baseFontSize * 2) {
+                        minTableTop = Math.max(minTableTop, ln.baselineY + baseFontSize * 0.45);
+                    }
+                }
+                ctx.save();
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+                for (const tbl of tables) {
+                    const tr = tbl.getBoundingClientRect();
+                    const domTop = (tr.top - canvasRect.top) * syT;
+                    const shiftY = Math.max(0, minTableTop - domTop);
+                    const cells = tbl.querySelectorAll<HTMLTableCellElement>("td, th");
+                    for (const cell of cells) {
+                        const r = cell.getBoundingClientRect();
+                        if (r.width <= 0 || r.height <= 0) continue;
+                        const x = (r.left - canvasRect.left) * sxT;
+                        const y = (r.top - canvasRect.top) * syT + shiftY;
+                        const w = r.width * sxT;
+                        const h = r.height * syT;
+                        if (cell.tagName === "TH") {
+                            ctx.fillStyle = "rgba(0, 0, 0, 0.06)";
+                            ctx.fillRect(x, y, w, h);
+                        }
+                        ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
+                    }
+                }
+                ctx.restore();
+            }
+        }
 
         // Instant zero-Rust auto-pagination: split at first line passing canvas height
         if (!readOnly && onOverflow && allLines.length > 1) {
@@ -2234,6 +2372,35 @@ export function CanvasRichEditor({
         host?.focus({ preventScroll: true });
 
         setAllPagesSelected(false);
+
+        // Single-click inside a table cell (even if empty): place caret inside its inner <div>
+        if (e.detail === 1 && host) {
+            const cells = host.querySelectorAll<HTMLTableCellElement>("td, th");
+            for (const cell of cells) {
+                const r = cell.getBoundingClientRect();
+                if (
+                    r.width > 0 &&
+                    r.height > 0 &&
+                    e.clientX >= r.left &&
+                    e.clientX <= r.right &&
+                    e.clientY >= r.top &&
+                    e.clientY <= r.bottom
+                ) {
+                    const sel = window.getSelection();
+                    if (sel) {
+                        const inner = cell.querySelector<HTMLElement>("div, p") ?? cell;
+                        const nr = document.createRange();
+                        nr.selectNodeContents(inner);
+                        nr.collapse(false);
+                        sel.removeAllRanges();
+                        sel.addRange(nr);
+                        isDraggingRef.current = false;
+                        document.dispatchEvent(new Event("selectionchange"));
+                        return;
+                    }
+                }
+            }
+        }
 
         // Triple-click: select current visual line
         if (e.detail >= 3) {

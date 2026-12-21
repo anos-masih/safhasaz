@@ -10,8 +10,12 @@ import { isTauri } from "./tauri";
 import { downloadBytes, pickFile } from "./download";
 
 // Save always writes .harfsaz; Open also accepts .qalam files saved before the rename.
-const SAVE_FILTER = [{ name: "Harfsaz Document", extensions: ["safhasaz"] }];
-const OPEN_FILTER = [{ name: "Harfsaz Document", extensions: ["safhasaz", "harfsaz", "qalam"] }];
+const SAVE_FILTER = [
+  { name: "SafhaSaz Document (.safhasaz)", extensions: ["safhasaz"] },
+  { name: "HarfSaz Legacy (.harfsaz)", extensions: ["harfsaz"] },
+  { name: "JSON (.json)", extensions: ["json"] },
+];
+const OPEN_FILTER = [{ name: "SafhaSaz / HarfSaz Document", extensions: ["safhasaz", "harfsaz", "qalam", "json"] }];
 
 function baseName(path: string): string {
   const parts = path.split(/[/\\]/);
@@ -87,11 +91,11 @@ export async function openDocument(recentPath?: string): Promise<boolean> {
   try {
     doc = JSON.parse(raw);
   } catch {
-    alert("That file is not a valid Harfsaz document.");
+    alert("That file is not a valid SafhaSaz document.");
     return false;
   }
   if (!doc || !Array.isArray(doc.pages) || doc.pages.length === 0) {
-    alert("That file is not a valid Harfsaz document.");
+    alert("That file is not a valid SafhaSaz document.");
     return false;
   }
   loadDocument(doc, picked, baseName(picked));
@@ -346,11 +350,11 @@ async function openDocumentWeb(): Promise<boolean> {
   try {
     doc = JSON.parse(await file.text());
   } catch {
-    alert("That file is not a valid Harfsaz document.");
+    alert("That file is not a valid SafhaSaz document.");
     return false;
   }
   if (!doc || !Array.isArray(doc.pages) || doc.pages.length === 0) {
-    alert("That file is not a valid Harfsaz document.");
+    alert("That file is not a valid SafhaSaz document.");
     return false;
   }
   useDoc.getState().loadDocument(doc, null, baseName(file.name));

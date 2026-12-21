@@ -234,7 +234,7 @@ fn extract_utf16_runs(raw: &[u8]) -> Vec<String> {
         let mut arabic_in_cur = 0usize;
         let flush = |cur: &mut String, arabic: &mut usize, out: &mut Vec<String>| {
             let t = cur.trim();
-            if *arabic >= 4 && t.chars().count() >= 8 {
+            if *arabic >= 2 && t.chars().count() >= 2 {
                 out.push(t.to_string());
             }
             cur.clear();

@@ -33,7 +33,7 @@ export function pageNumber(value: number, style: NumberStyle): string {
 export function tableHtml(rows: number, columns: number): string {
   if (!Number.isInteger(rows) || !Number.isInteger(columns) || rows < 1 || rows > 20 || columns < 1 || columns > 10) throw new Error("Choose 1–20 rows and 1–10 columns.");
   return '<table data-harfsaz-table="true" style="width:100%;border-collapse:collapse;table-layout:fixed"><tbody>' +
-    Array.from({ length: rows }, () => '<tr>' + Array.from({ length: columns }, () => '<td style="border:1px solid #a89c8f;padding:8px;vertical-align:top"><div><br></div></td>').join('') + '</tr>').join('') + '</tbody></table><div><br></div>';
+    Array.from({ length: rows }, () => '<tr>' + Array.from({ length: columns }, () => '<td style="border:1px solid #9ca3af;padding:8px;vertical-align:top"><div><br></div></td>').join('') + '</tr>').join('') + '</tbody></table><div><br></div>';
 }
 
 export function editTable(cell: HTMLTableCellElement, action: "row" | "column" | "remove-row" | "remove-column" | "remove-table"): void {
