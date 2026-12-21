@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SafhaSaz",
+  "version": "0.2.0",
+  "identifier": "io.github.anosmasih.safhasaz",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:3025",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "SafhaSaz — صفحہ ساز",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "resources": [
+      "fonts/*"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Linux standalone Urdu & RTL desktop publishing (based on Harfsaz)",
+    "longDescription": "SafhaSaz is an independent, account-free Linux standalone fork of Harfsaz. Not affiliated with or endorsed by HarfSaz.",
+    "copyright": "© 2024-2026 HarfSaz · Modified 2026 SafhaSaz (AGPL-3.0-or-later)",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-",
+      "entitlements": "entitlements.plist"
+    },
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com",
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "template": "installer/installer.nsi"
+      }
+    }
+  },
+  "plugins": {},
+  "mainBinaryName": "safhasaz"
+}

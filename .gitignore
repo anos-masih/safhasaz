@@ -1,0 +1,32 @@
+# dependencies
+node_modules
+.pnpm-store
+
+# build output
+dist
+src-tauri/target
+src-tauri/gen
+
+# env / secrets
+.env
+.env.local
+
+# editor / os
+.DS_Store
+*.log
+.vscode
+.idea
+
+# claude code local settings
+.claude/settings.local.json
+
+# Local QA captures and private deployment configuration
+.playwright-mcp/
+.env.*
+!.env.example
+docs/releases/production-dns.md
+
+# The test suite is maintained alongside the service it exercises and is not
+# part of this repository. Keep this rule: an earlier local-only exclude did
+# not persist, and the tests were published by accident.
+tests/

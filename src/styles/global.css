@@ -1,0 +1,404 @@
+/* Harfsaz — editorial "ink on paper" aesthetic for an Urdu calligraphy tool.
+   Noto Nastaliq Urdu gives correct Nastaliq shaping in the contenteditable layer. */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Manrope:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #262722;
+  --ink-soft: #68685f;
+  --paper: #f8f7f3;
+  --paper-edge: #efe9df;
+  --surface: #ffffff;
+  --line: #e4e2da;
+  --accent: #87633e;        /* warm sepia ink brown */
+  --accent-deep: #6f4a26;
+  --danger: #b4452f;
+  --shadow: 0 6px 28px rgba(40, 30, 18, 0.12);
+  --nastaliq: "Noto Nastaliq Urdu", serif;
+  --ui: "Manrope", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--ui);
+  color: var(--ink);
+  background: var(--paper-edge);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------- Toolbar ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
+  z-index: 10;
+}
+
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand-mark {
+  font-family: var(--nastaliq);
+  font-size: 30px;
+  color: var(--accent-deep);
+  line-height: 1;
+}
+.brand-name { font-weight: 600; font-size: 18px; letter-spacing: 0.2px; }
+.brand-tag { font-size: 12px; color: var(--ink-soft); }
+
+.toolbar-actions { display: flex; align-items: center; gap: 10px; }
+.toolbar-actions .divider { width: 1px; height: 24px; background: var(--line); }
+
+@layer base {
+
+button {
+  font-family: var(--ui);
+  font-size: 13px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+}
+
+.font-size { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+.font-size input {
+  width: 56px; padding: 5px 8px; border: 1px solid var(--line);
+  border-radius: 6px; font-family: var(--ui);
+}
+
+/* ---------- Workspace ---------- */
+.workspace { display: flex; flex: 1; min-height: 0; }
+
+.canvas-area {
+  flex: 1;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 50% 0, #fff 0, var(--paper-edge) 60%);
+  padding: 36px;
+}
+
+.page-scroll { display: flex; justify-content: center; }
+
+.page {
+  position: relative;
+  background: #ffffff;       /* a real white sheet, distinct from the workspace */
+  box-shadow: var(--shadow);
+  border: 1px solid var(--paper-edge);
+  border-radius: 2px;
+}
+
+/* ---------- Text frames ---------- */
+.text-frame {
+  position: absolute;
+  border: 1px dashed transparent;
+  border-radius: 3px;
+}
+.text-frame:hover { border-color: var(--line); }
+.text-frame.selected {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 3px rgba(154, 107, 63, 0.12);
+}
+/* The main page-writing frame: seamless, no box chrome. */
+.text-frame--page,
+.text-frame--page:hover {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+/* ---------- Export / print mode ----------
+   While a PDF is being rasterized, `.harfsaz-exporting` is set on <body>. Every
+   piece of editing chrome lives inside .page, so without this the selected
+   frame's outline, grips, ✕ button and the margin guide are baked into the
+   exported PDF. The guide's "non-printing" comment below was aspirational — this
+   is what actually enforces it. */
+body.harfsaz-exporting .harfsaz-chrome,
+body.harfsaz-exporting .margin-guide,
+body.harfsaz-exporting .overflow-marker,
+body.harfsaz-exporting .frame-toolbar {
+  display: none !important;
+}
+body.harfsaz-exporting .text-frame,
+body.harfsaz-exporting .text-frame:hover,
+body.harfsaz-exporting .text-frame.selected {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Faint margin guide showing the writing area (non-printing, like InPage). */
+.margin-guide {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed rgba(154, 107, 63, 0.25);
+}
+.text-frame-edit {
+  font-family: var(--nastaliq);
+  line-height: 1.7;            /* generous, but not so loose it floats the first line */
+  color: var(--ink);
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Nastaliq fonts reserve ~1em of empty space above the glyph ink; pull the
+     text up so the first line sits near the top of the frame instead of floating. */
+  padding: 0 12px;
+  margin: 0;
+  outline: none;
+  border: none;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  vertical-align: top;        /* text starts at the top, not centered */
+}
+
+/* ---------- Frame toolbar + print-grade renderer ---------- */
+.frame-toolbar {
+  position: absolute;
+  top: -34px;
+  right: 0;
+  display: flex;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  box-shadow: var(--shadow);
+}
+.frame-toolbar button {
+  font-size: 11px;
+  padding: 4px 9px;
+  border: none;
+  background: transparent;
+}
+.frame-toolbar button.active {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 6px;
+}
+
+.glyph-svg { display: block; }
+.glyph-path { fill: var(--ink); stroke: none; }
+.overflow-marker { fill: var(--danger); opacity: 0.7; }
+
+.render-hint,
+.render-error {
+  font-family: var(--ui);
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding: 12px;
+  line-height: 1.5;
+}
+.render-error { color: var(--danger); }
+
+/* ---------- AI panel ---------- */
+.ai-panel {
+  width: 340px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* Embedded variant: fills its (already-bordered, already-sized) wrapper.
+   It manages its own internal scroll region + pinned bottom composer, so the
+   panel itself must NOT scroll or add a flex gap. */
+.ai-panel--embedded {
+  width: 100%;
+  height: 100%;
+  border-left: none;
+  overflow: hidden;
+  gap: 12px;
+}
+.ai-header h2 { margin: 0; font-size: 15px; letter-spacing: 0.3px; }
+.ai-warn {
+  margin: 8px 0 0; font-size: 12px; color: var(--danger);
+  background: #fdecec; padding: 8px 10px; border-radius: 8px;
+}
+.ai-warn code, .ai-output code { font-size: 11px; }
+
+.ai-instruction {
+  font-family: var(--ui); font-size: 13px;
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; resize: vertical;
+}
+
+.ai-group h3 {
+  margin: 0 0 6px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.6px; color: var(--ink-soft);
+}
+.ai-group { margin-bottom: 12px; }
+.ai-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-buttons button { font-size: 12px; padding: 6px 10px; }
+
+.ai-status { font-size: 13px; color: var(--accent-deep); }
+.ai-error {
+  font-size: 12px; color: var(--danger);
+  background: #fdecec; padding: 8px 10px; border-radius: 8px; word-break: break-word;
+}
+
+.ai-output {
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: var(--paper);
+}
+.ai-output-text {
+  font-family: var(--nastaliq); font-size: 22px; line-height: 2.1;
+  padding: 12px 14px; max-height: 260px; overflow-y: auto;
+}
+.ai-output-actions {
+  display: flex; gap: 8px; padding: 8px 10px;
+  border-top: 1px solid var(--line); background: var(--surface);
+}
+
+/* Refined writing workspace. Chrome stays quiet; the page carries the ink. */
+.editor-header, .format-toolbar { z-index: 10; }
+.editor-header { min-height: 60px; }
+.editor-header button:not(.bg-accent), .tool-rail button, .editor-status button,
+.view-bar button, .format-toolbar button:not([role="combobox"]):not([data-active="true"]) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.editor-header .menu-trigger { font-size: 12px; font-weight: 500; }
+.format-toolbar { scrollbar-width: thin; }
+.format-toolbar > div { flex-shrink: 0; }
+.format-toolbar input { font-size: 12px; }
+.tool-rail { gap: 8px; }
+.tool-rail > button, .tool-rail > div > button { min-height: 56px; }
+.tool-rail button[data-active="true"] { background: #eee5d9; color: var(--accent-deep); }
+.canvas-workspace { background: #e9e7e2; scrollbar-gutter: stable; }
+.view-bar { background: #e9e7e2; }
+.view-switch { background: #dedcd6; }
+.view-switch button { padding: 5px 12px; font-size: 11px; border-radius: 4px; }
+.view-switch button[data-active="true"] { background: var(--surface); box-shadow: 0 1px 3px #29231b14; }
+.input-mode { padding: 5px 8px; }
+.page { box-shadow: 0 2px 5px #24201a0a, 0 18px 50px #24201a12; border: 1px solid #d8d5ce; border-radius: 0; }
+.margin-guide { border-color: #9a8b7326; }
+.assistant-host { width: 344px; flex-shrink: 0; border-left: 1px solid var(--line); min-height: 0; }
+.ai-panel--embedded { padding: 20px; gap: 18px; }
+.ai-header h2 { font-size: 14px; font-weight: 600; letter-spacing: -.2px; }
+.ai-setup { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 16px; font-size: 12px; line-height: 1.6; }
+.ai-setup strong { display: block; font-size: 13px; color: var(--ink); margin-bottom: 4px; }
+.ai-setup button { display: block; margin-top: 12px; background: var(--accent); color: white; border-color: transparent; }
+.ai-instruction { width: 100%; min-width: 0; background: var(--paper); line-height: 1.6; }
+.editor-status { min-height: 38px; font-size: 10px; }
+.editor-status button { font-size: 11px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [role="combobox"]:focus-visible {
+  outline: 2px solid var(--accent-deep); outline-offset: 3px;
+}
+button { transition: background-color .15s, color .15s, border-color .15s; }
+@media (max-width: 1200px) {
+  .editor-header { flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+  .editor-menus { flex: 1 1 auto; overflow-x: auto; }
+  .document-brand { margin-right: 8px; padding-right: 12px; }
+  .assistant-host { width: 300px; }
+}
+@media (max-width: 800px) {
+  .editor-header { padding: 8px 12px; }
+  .editor-menus { width: 100%; }
+  .document-brand > span { max-width: 90px; }
+  .assistant-host { position: absolute; inset: 0 0 0 auto; z-index: 30; width: min(344px, 100%); box-shadow: -12px 0 40px #24201a18; }
+  .editor-shell > .flex.min-h-0 { position: relative; }
+  .workspace-label { display: none; }
+  .view-bar { padding-inline: 12px; }
+  .tool-rail { width: 60px; }
+  .canvas-stage { padding-inline: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+.editor-header button.bg-accent:hover, .ai-setup button:hover { color: white; background: var(--accent-deep); }
+
+/* Script-neutral paragraph controls and rich text layout. */
+.paragraph-bar { display: flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 7px 20px; border-bottom: 1px solid var(--line); background: var(--paper); overflow-x: auto; scrollbar-width: thin; }
+.paragraph-bar > * { flex-shrink: 0; }
+.paragraph-caption { font-size: 10px; color: var(--ink-soft); margin-inline-end: 6px; }
+.paragraph-bar button, .paragraph-bar select { min-height: 30px; padding: 4px 8px; font-size: 11px; border: 1px solid transparent; border-radius: 5px; background: transparent; white-space: nowrap; }
+.paragraph-bar select { border-color: var(--line); background: var(--surface); max-width: 160px; }
+.paragraph-bar select:disabled { opacity: .45; }
+.paragraph-bar button:hover:not(:disabled), .paragraph-bar button[aria-pressed=true] { background: #eee5d9; color: var(--accent-deep); }
+.paragraph-divider { width: 1px; height: 18px; background: var(--line); margin-inline: 4px; }
+.paragraph-dialog input { border: 1px solid var(--line); border-radius: 5px; padding: 8px; width: 100%; }
+.text-frame-edit ol, .text-frame-edit ul { padding-inline-start: 1.6em; padding-inline-end: 0; margin-block: 0; list-style-position: outside; white-space: normal; }
+.text-frame-edit ul { list-style-type: disc; }
+.text-frame-edit ol { list-style-type: decimal; }
+.text-frame-edit li { white-space: pre-wrap; }
+.text-frame-edit li::marker { font-variant-numeric: tabular-nums; }
+.text-frame-edit [data-harfsaz-style] { white-space: pre-wrap; }
+
+/* Color actions must remain identifiable among quiet toolbar icon buttons. */
+.format-toolbar button.color-trigger { border-color: var(--line); background: var(--surface); }
+
+/* Desktop library: calm paper surfaces, generous document previews. */
+.desktop-workspace {height:100%;display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--paper);color:var(--ink)}
+.desktop-workspace[hidden]{display:none}
+.workspace-sidebar{display:flex;flex-direction:column;padding:30px 22px;background:#eeece5;border-right:1px solid var(--line)}
+.workspace-brand{display:flex;align-items:center;gap:12px;font-size:21px;letter-spacing:-.7px;margin-bottom:44px}
+.workspace-brand img{width:30px;height:38px;object-fit:contain}
+.workspace-sidebar nav{display:grid;gap:8px}.workspace-sidebar nav button{display:flex;justify-content:space-between;text-align:left;border:0;background:transparent;padding:12px;font-size:12px}
+.workspace-sidebar nav button.workspace-nav-active{background:#fff;border:1px solid #ddd8ce;box-shadow:0 2px 3px #2d241508;font-weight:600}
+.workspace-account{margin-top:auto;display:flex;align-items:flex-start;flex-direction:column;gap:8px;font-size:12px;padding-top:30px;border-top:1px solid #dcd7ce}
+.account-avatar{display:grid;place-items:center;width:38px;height:38px;background:#dfd4c3;border-radius:50%;font-family:Georgia,serif;font-size:20px;margin-bottom:4px}
+.workspace-account bdi{max-width:100%;overflow-wrap:anywhere;color:var(--ink-soft);font-size:11px}.workspace-account button{font-size:11px;background:transparent;border:0;padding:5px 0;color:var(--ink-soft)}
+.plan-badge{padding:4px 8px;background:#e4ded2;border-radius:4px;font-size:10px}
+.workspace-main{overflow:auto;padding:48px clamp(28px,5vw,76px)}
+.workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:28px;margin-bottom:42px}
+.workspace-eyebrow{font-size:10px!important;letter-spacing:2px;font-weight:700;color:var(--accent);margin:0 0 12px}
+.workspace-heading h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(28px,3.1vw,42px);letter-spacing:-1.4px;line-height:1.16;margin:0 0 12px}
+.workspace-heading p:not(.workspace-eyebrow){font-size:12px;color:var(--ink-soft);margin:0}
+button.workspace-open{flex-shrink:0;display:flex;gap:22px;align-items:center;background:white;border:1px solid #d8d3c9;padding:12px 17px;font-size:12px;border-radius:7px}
+.workspace-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.workspace-section-heading h2{font-size:14px;font-weight:600;margin:0}.workspace-section-heading>span{font-size:11px;color:var(--ink-soft)}
+.new-document-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+button.new-document-card{display:flex;flex-direction:column;padding:0;background:#fff;border:1px solid #e1ddd4;border-radius:9px;overflow:hidden;box-shadow:0 3px 8px #30241505;transition:transform .15s,border-color .15s;text-align:left}
+button.new-document-card:hover{border-color:#ad9579;transform:translateY(-3px)}
+.document-script{height:150px;width:100%;display:flex;align-items:center;justify-content:center;background:#f2eee5;font-size:39px;color:#755332;font-family:var(--nastaliq);padding-bottom:20px}
+.script-ar{background:#eeeae3;font-family:Georgia,"Times New Roman",serif;font-size:43px;padding-bottom:0}.script-fa{background:#eeeee5}
+.document-card-label{display:flex;justify-content:space-between;align-items:center;width:100%;padding:16px 18px}.document-card-label strong{display:block;font-size:12px}.document-card-label small{display:block;color:var(--ink-soft);font-size:10px;margin-top:4px}.document-card-label>span:last-child{font-size:22px;color:var(--accent)}
+button.resume-document{margin-top:24px;padding:15px 18px;display:flex;justify-content:space-between;gap:20px;width:100%;background:#eee7db;border:1px solid #d9cbb8;font-size:12px;text-align:left}
+.recent-section{margin-top:38px}.workspace-section-heading input{width:205px;background:transparent;border:1px solid #dcd8ce;border-radius:6px;padding:8px 10px;font-size:11px}
+.recent-list{padding:0;margin:0;list-style:none;border-top:1px solid var(--line)}.recent-list li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+button.recent-open{display:flex;align-items:center;gap:15px;flex:1;min-width:0;text-align:left;padding:15px 6px;background:transparent;border:0;border-radius:0}.recent-open:hover{background:#f0ede6}
+.recent-page{display:grid;place-items:center;width:30px;height:39px;border:1px solid #d6cebf;background:white;color:#a28b6e;border-radius:2px;font-family:Georgia,serif;font-size:21px;flex-shrink:0}.recent-name{flex:1;min-width:0}.recent-name strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.recent-name small{display:block;font-size:10px;color:var(--ink-soft);margin-top:4px}.recent-open time{font-size:11px;color:var(--ink-soft)}
+button.recent-remove{border:0;background:transparent;font-size:20px;color:var(--ink-soft);padding:10px 12px}
+.workspace-empty{text-align:center;padding:32px 20px;border:1px dashed #d7d0c5;border-radius:8px}.workspace-empty>span{font-size:34px;color:#b3a38c}.workspace-empty h3{font-family:Georgia,serif;font-size:21px;font-weight:400;margin:9px 0}.workspace-empty p{font-size:12px;color:var(--ink-soft);max-width:365px;line-height:1.7;margin:0 auto}
+.workspace-note{font-size:10px!important;color:var(--ink-soft);line-height:1.7;margin-top:14px}.workspace-notice,.workspace-error{font-size:12px;padding:12px 15px;border-radius:6px;margin-bottom:22px;line-height:1.6}.workspace-notice{background:#eee7db}.workspace-error{color:var(--danger);background:#f9eae7}
+.desktop-welcome{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(45px,7vw,110px);background:var(--paper);padding:40px;overflow:auto}
+.welcome-art{width:300px;flex-shrink:0}.welcome-sheet{height:375px;background:#fff;border:1px solid #e4ded4;box-shadow:4px 12px 35px #4c371614;transform:rotate(-5deg);padding:36px 28px;display:flex;flex-direction:column;align-items:center}.welcome-sheet img{width:40px;height:55px;object-fit:contain;margin-bottom:24px}.welcome-sheet span{font-family:var(--nastaliq);font-size:27px;color:var(--accent);margin-bottom:34px}.welcome-sheet i{display:block;height:1px;width:85%;background:#e7e0d5;margin:15px auto}.welcome-sheet i:last-child{width:55%;margin-left:auto;margin-right:7%}.welcome-art>p{text-align:center;font-size:16px;margin-top:40px;color:var(--accent)}
+.welcome-content{max-width:400px}.welcome-content h1{font-family:Georgia,serif;font-size:clamp(36px,4.3vw,57px);font-weight:400;line-height:1.08;letter-spacing:-1.8px;margin:18px 0 23px}.welcome-description{font-size:13px;color:var(--ink-soft);line-height:1.9;margin-bottom:28px}
+button.workspace-primary{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:7px;padding:13px 18px;font-size:12px;font-weight:600}.welcome-action{display:flex;justify-content:space-between;gap:24px;width:100%}
+.pairing-card{background:white;border:1px solid var(--line);border-radius:10px;padding:20px}.pairing-card h2{font-size:15px;margin:0 0 8px}.pairing-card p{font-size:12px;color:var(--ink-soft);line-height:1.7}.pairing-code{display:block;font-size:28px;letter-spacing:3px;margin:20px 0;font-family:monospace;color:var(--accent)}.pairing-card button{font-size:11px;margin-right:8px}.pairing-card .quiet-button{border:0;background:transparent}
+@media(max-width:1000px){.desktop-workspace{grid-template-columns:185px minmax(0,1fr)}.workspace-sidebar{padding:25px 16px}.workspace-main{padding:34px 25px}.workspace-heading{align-items:flex-start;gap:15px}.workspace-heading h1{font-size:32px}.document-script{height:130px}.document-card-label{padding:14px}.welcome-art{width:255px}.welcome-sheet{height:330px}}
+@media(prefers-reduced-motion:reduce){button.new-document-card{transition:none}button.new-document-card:hover{transform:none}}
+.workspace-primary{display:inline-block;background:var(--accent);color:white;border-radius:7px;padding:12px 18px;font-size:12px;text-decoration:none}
+.desktop-welcome-card{max-width:460px;padding:32px;display:grid;gap:22px}.desktop-welcome-card h1{font-family:Georgia,serif;font-size:38px;line-height:1.15}.workspace-search{max-width:100%}.recent-section{margin-bottom:28px}
+@media(max-width:700px){.desktop-workspace{display:flex;flex-direction:column;overflow:auto}.workspace-sidebar{padding:20px;border-right:0;border-bottom:1px solid var(--line)}.workspace-sidebar .workspace-brand{margin-bottom:15px}.workspace-sidebar>h2,.workspace-sidebar>p,.workspace-sidebar .account-avatar{display:none}.workspace-account{margin-top:0;padding-top:0;border:0;gap:6px}.workspace-main{overflow:visible;padding:25px 18px}.workspace-heading{flex-direction:column;margin-bottom:24px}.new-document-grid{grid-template-columns:1fr}.document-script{height:110px}.workspace-section-heading{flex-wrap:wrap}.recent-list li{flex-wrap:wrap}.recent-open{min-width:200px}.recent-open time{display:none}}
+.workspace-billing{max-width:820px}.billing-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:26px;margin-bottom:20px}.billing-card h2{font-family:Georgia,serif;font-size:25px;font-weight:400;margin:0 0 12px}.billing-card>p{font-size:13px;line-height:1.7;color:var(--ink-soft)}.billing-card .workspace-primary{margin-top:14px}.billing-card progress{display:block;width:100%;height:10px;accent-color:var(--accent);margin-top:18px}.billing-options{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px;border:0;padding:0;font-size:13px}.billing-options legend{margin-bottom:10px;font-weight:600}.billing-options label{display:flex;gap:8px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:8px}.billing-card--upgrade{border-color:var(--accent)}
+.share-dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:520px;max-width:94vw;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px;box-shadow:0 20px 65px #20180e30}.share-dialog h2{font-size:21px;margin-bottom:12px}.share-dialog p{font-size:13px;line-height:1.7;margin:12px 0;color:var(--ink-soft)}.share-dialog label{display:block;font-size:12px;margin-top:18px}.share-dialog input{width:100%;padding:10px;border:1px solid var(--line);border-radius:7px;margin:8px 0}.share-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.share-dialog button:not(.workspace-primary),.shared-controls button,.shared-controls select{border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:12px;background:var(--surface)}.shared-view{height:100%;overflow:auto;background:var(--paper-edge)}.shared-header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 28px;background:var(--surface);border-bottom:1px solid var(--line)}.shared-header h1{font-size:20px;margin:4px 0}.shared-header p{font-size:12px;color:var(--ink-soft)}.shared-controls{display:flex;align-items:center;gap:15px;font-size:12px}.shared-pages{display:flex;flex-direction:column;align-items:center;gap:24px;width:max-content;min-width:100%;padding:24px}.shared-page{box-shadow:0 3px 15px #20180e20}.shared-text table{border-collapse:collapse;width:100%}.shared-text td,.shared-text th{border:1px solid #aaa;padding:6px}.shared-text p{margin:0}.recent-list li{flex-wrap:wrap}.recent-list .recent-open{min-width:220px}@media(max-width:650px){.shared-header{align-items:flex-start;flex-direction:column;padding:14px 18px}.share-dialog{padding:20px}}
+.workspace-account button.workspace-signout{margin-top:10px;padding:9px 14px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:600;min-height:38px}.workspace-account button.workspace-signout:hover{border-color:var(--accent);color:var(--accent-deep)}

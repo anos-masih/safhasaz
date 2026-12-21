@@ -1,0 +1,44 @@
+[package]
+name = "safhasaz"
+version = "0.2.0"
+description = "SafhaSaz - Linux standalone Urdu/RTL desktop publishing (based on Harfsaz)"
+authors = ["Anos Masih"]
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/anos-masih/safhasaz"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "safhasaz_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-fs = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+kashida-rs = "0.2.0"
+
+# Nastaliq shaping — rustybuzz is a pure-Rust port of HarfBuzz (no C toolchain needed).
+# It includes the same Nastaliq/Arabic complex-shaping logic HarfBuzz uses.
+rustybuzz = "0.20"
+ttf-parser = "0.25"
+
+# Claude (Anthropic) API bridge
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+# Optimized release builds: smaller, faster binary for distribution.
+[profile.release]
+opt-level = "s"   # optimize for size
+lto = true        # link-time optimization
+codegen-units = 1 # better optimization (slower compile)
+panic = "abort"   # smaller binary; no unwinding
+strip = true      # strip symbols
