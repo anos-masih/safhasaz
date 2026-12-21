@@ -10,8 +10,8 @@ import { isTauri } from "./tauri";
 import { downloadBytes, pickFile } from "./download";
 
 // Save always writes .harfsaz; Open also accepts .qalam files saved before the rename.
-const SAVE_FILTER = [{ name: "Harfsaz Document", extensions: ["harfsaz"] }];
-const OPEN_FILTER = [{ name: "Harfsaz Document", extensions: ["harfsaz", "qalam"] }];
+const SAVE_FILTER = [{ name: "Harfsaz Document", extensions: ["safhasaz"] }];
+const OPEN_FILTER = [{ name: "Harfsaz Document", extensions: ["safhasaz", "harfsaz", "qalam"] }];
 
 function baseName(path: string): string {
   const parts = path.split(/[/\\]/);
@@ -21,7 +21,7 @@ function baseName(path: string): string {
 /** Suggested filename for a Save As dialog, based on the current document. */
 function defaultPath(): string {
   const { fileName } = useDoc.getState();
-  return `${fileName || "Untitled"}.harfsaz`;
+  return `${fileName || "Untitled"}.safhasaz`;
 }
 
 /** Save to the current file path, or prompt for one if none (Save / ⌘S). */
@@ -340,7 +340,7 @@ export function downloadDocument(): void {
 }
 
 async function openDocumentWeb(): Promise<boolean> {
-  const file = await pickFile(".harfsaz,.qalam,application/json");
+  const file = await pickFile(".safhasaz,.harfsaz,.qalam,application/json");
   if (!file) return false;
   let doc: DocFile;
   try {

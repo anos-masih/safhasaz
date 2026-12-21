@@ -92,7 +92,7 @@ export function MenuBar() {
         {<button className="mr-2 text-xs" onClick={() => useWorkspace.getState().setView("workspace")} title="Return to workspace">← Workspace</button>}
         {/* Brand (logo) + current file name */}
         <span className="document-brand mr-4 flex shrink-0 items-center gap-3 border-r border-line pr-5">
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="SafhaSaz" className="h-[22px] w-auto" />
+          <img src={`${import.meta.env.BASE_URL}logo-ui.png`} alt="SafhaSaz" className="h-[28px] w-[28px] rounded-md object-cover" />
           <span className="flex max-w-40 items-center gap-2 truncate text-xs font-medium text-ink-soft">
             {fileName}
             {dirty && <span className="h-1.5 w-1.5 rounded-full bg-accent/70" title="Unsaved changes" />}
@@ -108,7 +108,7 @@ export function MenuBar() {
           <MenuSeparator />
           <MenuItem onSelect={() => saveDocument()} shortcut={`${MOD}S`}>Save</MenuItem>
           <MenuItem onSelect={() => saveDocumentAs()} shortcut={`${SMOD}S`}>{isTauri() ? "Save As…" : "Save a copy…"}</MenuItem>
-          {!isTauri() && <MenuItem onSelect={downloadDocument}>Download .harfsaz</MenuItem>}
+          {!isTauri() && <MenuItem onSelect={downloadDocument}>Download .safhasaz</MenuItem>}
           <MenuSeparator />
           <MenuItem onSelect={() => setPrintOpen(true)} shortcut={`${MOD}P`}>Print…</MenuItem>
           <MenuItem onSelect={() => setPrintOpen(true)}>Export PDF…</MenuItem>

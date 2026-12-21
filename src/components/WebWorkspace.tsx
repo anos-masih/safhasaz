@@ -44,7 +44,7 @@ export function WebWorkspace({children}:{children:ReactNode}) {
   }
   async function download(item:OnlineDocument){
     const {document}=await documentRequest<{document:OnlineDocument&{content:unknown}}>("GET",undefined,item.id);
-    downloadBytes(`${document.name.replace(/[\\/:*?"<>|]/g,"_")}.harfsaz`,JSON.stringify(document.content,null,2),"application/json");
+    downloadBytes(`${document.name.replace(/[\\/:*?"<>|]/g,"_")}.safhasaz`,JSON.stringify(document.content,null,2),"application/json");
   }
   async function remove(item:OnlineDocument){
     if(!confirm(`Delete “${item.name}” from your online workspace? Download a copy first if you want to keep it.`))return;

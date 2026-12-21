@@ -121,7 +121,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         <div hidden={view !== "workspace"} className="desktop-workspace" dir="ltr">
         <aside className="workspace-sidebar">
         <div className="workspace-brand">
-        <img src={`${import.meta.env.BASE_URL}logo.png`} alt="SafhaSaz" />
+        <img src={`${import.meta.env.BASE_URL}logo-ui.png`} alt="SafhaSaz" className="h-8 w-8 rounded-lg object-contain" />
         <strong>SafhaSaz</strong>
         </div>
         <nav aria-label="Workspace">

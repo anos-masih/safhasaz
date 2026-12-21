@@ -1,3 +1,4 @@
+import { THEMES, applyTheme, type ThemeId } from "../lib/theme";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import { useUi } from "../lib/ui";
@@ -186,6 +187,22 @@ function DesktopAiSettings({ onSaved }: { onSaved: () => void }) {
       </>
     )}
 
+    <div className="grid gap-1.5 border-t border-line pt-3">
+      <span className="text-xs font-medium text-ink-soft">Appearance / Theme</span>
+      <div className="flex flex-wrap gap-2">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => applyTheme(t.id as ThemeId)}
+            className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink hover:border-accent"
+          >
+            <span className="h-3 w-3 rounded-full border border-black/15" style={{ background: t.swatch }} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
     <button className="justify-self-start rounded-lg bg-accent px-4 py-2 text-white" type="submit">
     {saving ? "Saving…" : "Save AI settings"}
     </button>
