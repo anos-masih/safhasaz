@@ -3,6 +3,8 @@ import { mergeRecentDocuments, useWorkspace, type RecentDocument } from "../lib/
 import { useDoc } from "../lib/store";
 import { newDocumentGuarded, openDocument } from "../lib/documents";
 import { languagePatch, type LangCode } from "../lib/languages";
+import { importInpageDocument, importPdfDocument } from "../lib/importers";
+import { useUi } from "../lib/ui";
 
 const LOCAL_RECENTS_KEY = "harfsaz.recents.local";
 
@@ -112,6 +114,18 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         setView("editor");
     }
 
+    async function runImport(fn: () => Promise<boolean>) {
+        setBusy(true);
+        setError("");
+        try {
+            if (await fn()) setView("editor");
+        } catch (e) {
+            setError(String(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
     const visible = recents.filter((item) =>
     item.name.toLowerCase().includes(query.toLowerCase())
     );
@@ -124,13 +138,24 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         <img src={`${import.meta.env.BASE_URL}logo-ui.png`} alt="SafhaSaz" className="h-8 w-8 rounded-lg object-contain" />
         <strong>SafhaSaz</strong>
         </div>
-        <nav aria-label="Workspace">
-        <button
-        className="workspace-nav-active"
-        aria-current="page"
-        onClick={() => setView("workspace")}
-        >
-        Documents
+        <nav aria-label="Workspace" className="flex flex-col gap-1">
+        <button className="workspace-nav-active justify-start text-left" aria-current="page" onClick={() => setView("workspace")}>
+          <span>Documents</span>
+        </button>
+        <button className="justify-start text-left" disabled={busy} onClick={() => create("ur")}>
+          <span>Write a document</span>
+        </button>
+        <button className="justify-start text-left" disabled={busy} onClick={() => open()}>
+          <span>Open file</span>
+        </button>
+        <button className="justify-start text-left" disabled={busy} onClick={() => runImport(importPdfDocument)}>
+          <span>Import PDF</span>
+        </button>
+        <button className="justify-start text-left" disabled={busy} onClick={() => runImport(importInpageDocument)}>
+          <span>Import InPage (.inp)</span>
+        </button>
+        <button className="justify-start text-left" disabled={busy} onClick={() => { setView("editor"); useUi.getState().setOcrOpen(true); }}>
+          <span>Scan a document</span>
         </button>
         </nav>
         </aside>
@@ -143,7 +168,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         <p>Create a document or pick up where you left off.</p>
         </div>
         <button className="workspace-open" disabled={busy} onClick={() => open()}>
-        Open document <span aria-hidden="true">↗</span>
+        Open document 
         </button>
         </header>
 
@@ -184,7 +209,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
             <strong>{item.name}</strong>
             <small>{item.detail}</small>
             </span>
-            <span aria-hidden="true">＋</span>
+            
             </span>
             </button>
         ))}
@@ -253,7 +278,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
             </ul>
         ) : (
             <div className="workspace-empty">
-            <span aria-hidden="true">▤</span>
+            
             <h3>{query ? "No matching documents" : "Your next page starts here"}</h3>
             <p>
             {query

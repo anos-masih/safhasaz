@@ -1,6 +1,6 @@
 [package]
 name = "safhasaz"
-version = "0.2.0"
+version = "0.2.1"
 description = "SafhaSaz - Linux standalone Urdu/RTL desktop publishing (based on Harfsaz)"
 authors = ["Anos Masih"]
 license = "AGPL-3.0-or-later"

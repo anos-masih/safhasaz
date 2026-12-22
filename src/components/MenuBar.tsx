@@ -36,8 +36,6 @@ export function MenuBar() {
   const redo = useDoc((s) => s.redo);
   const canUndo = useDoc((s) => s.past.length > 0);
   const canRedo = useDoc((s) => s.future.length > 0);
-  const fileName = useDoc((s) => s.fileName);
-  const dirty = useDoc((s) => s.dirty);
   const sel = useSelectedFrame();
   const aiOpen = useUi((s) => s.aiPanelOpen);
   const toggleAi = useUi((s) => s.toggleAiPanel);
@@ -93,10 +91,6 @@ export function MenuBar() {
         {/* Brand (logo) + current file name */}
         <span className="document-brand mr-4 flex shrink-0 items-center gap-3 border-r border-line pr-5">
           <img src={`${import.meta.env.BASE_URL}logo-ui.png`} alt="SafhaSaz" className="h-[28px] w-[28px] rounded-md object-cover" />
-          <span className="flex max-w-40 items-center gap-2 truncate text-xs font-medium text-ink-soft">
-            {fileName}
-            {dirty && <span className="h-1.5 w-1.5 rounded-full bg-accent/70" title="Unsaved changes" />}
-          </span>
         </span>
 
         <Menu label="File">

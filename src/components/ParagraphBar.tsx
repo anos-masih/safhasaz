@@ -1,11 +1,9 @@
 import { aiProofreadInline } from "../lib/tauri";
 import { useSuggestions } from "../lib/suggestions";
-import { isAllPagesSelected } from "../editor/CanvasRichEditor";
-import { invoke } from "@tauri-apps/api/core";
 import { tableHtml, editTable } from "../editor/publishing";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useSelectedFrame, useDoc } from "../lib/store";
+import { useSelectedFrame } from "../lib/store";
 import { clearTypography } from "../editor/typography";
 import { useUi } from "../lib/ui";
 import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_STYLES,
@@ -14,7 +12,6 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
   /** Keeps the text selection while keyboard focus moves into toolbar controls. */
   export function ParagraphBar() {
     const sel = useSelectedFrame();
-    const updateFrame = useDoc((s) => s.updateFrame);
     const mode = useUi((s) => s.viewMode);
     const saved = useRef<Range | null>(null);
     const applySpacingOnClose = useRef(false);
@@ -147,224 +144,26 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
       }}>
       <option value="decimal">123</option><option value="arabic-indic">١٢٣</option><option value="persian">۱۲۳</option>
       </select>
-      <div
-      className="inline-flex items-center overflow-hidden rounded-md border border-line bg-paper/60"
-      onMouseDown={(e) => e.preventDefault()}
-    >
       <button
         type="button"
         disabled={!!disabled}
-        title="Reduce Kashida by 1 step (Shift+Click to clear all)"
-        className="px-1.5 text-sm leading-none hover:bg-surface disabled:opacity-40"
-        onClick={async (e) => {
-          if (!sel) return;
-          const ws = window.getSelection();
-          if (!ws || ws.rangeCount === 0 || ws.isCollapsed) return;
-          const range = ws.getRangeAt(0);
-          const editEl =
-            (range.commonAncestorContainer instanceof Element
-              ? range.commonAncestorContainer
-              : range.commonAncestorContainer.parentElement
-            )?.closest(".text-frame-edit") as HTMLElement | null;
-          if (!editEl) return;
-          const mode = e.shiftKey ? "clear" : "sub";
-          const walkerRoot = isAllPagesSelected() ? editEl : range.commonAncestorContainer;
-          const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT);
-          const targets: { node: Text; start: number; end: number }[] = [];
-          let cur: Node | null =
-            walkerRoot.nodeType === Node.TEXT_NODE
-              ? walkerRoot
-              : walker.nextNode();
-          while (cur) {
-            if (cur.nodeType === Node.TEXT_NODE && (isAllPagesSelected() || range.intersectsNode(cur))) {
-              const t = cur as Text;
-              const start = !isAllPagesSelected() && t === range.startContainer ? range.startOffset : 0;
-              const end = !isAllPagesSelected() && t === range.endContainer ? range.endOffset : t.length;
-              if (end > start) targets.push({ node: t, start, end });
-            }
-            if (cur === range.commonAncestorContainer) break;
-            cur = walker.nextNode();
-          }
-          if (targets.length === 0) return;
-          try {
-            let changed = false;
-            for (const item of targets) {
-              const before = item.node.data.slice(0, item.start);
-              const mid = item.node.data.slice(item.start, item.end);
-              const after = item.node.data.slice(item.end);
-              const nextMid = await invoke<string>("apply_kashida_text", { text: mid, mode });
-              if (nextMid !== mid) {
-                item.node.data = before + nextMid + after;
-                item.end = item.start + nextMid.length;
-                changed = true;
-              }
-            }
-            if (changed) {
-              const nextRange = document.createRange();
-              nextRange.setStart(targets[0].node, targets[0].start);
-              const last = targets[targets.length - 1];
-              nextRange.setEnd(last.node, last.end);
-              ws.removeAllRanges();
-              ws.addRange(nextRange);
-              editEl.dispatchEvent(new Event("input", { bubbles: true }));
-              editEl.focus();
-            }
-          } catch (err) {
-            console.error("[kashida] sub/clear failed:", err);
-          }
-        }}
-      >
-        −
-      </button>
-      <button
-        type="button"
-        disabled={!!disabled}
-        aria-pressed={!!sel?.frame.kashida}
-        title="Select Urdu text & click to extend Kashida (Shift+Click to clear all)."
-        className="border-x border-line px-2"
-        onClick={async (e) => {
-          if (!sel) return;
-          const ws = window.getSelection();
-          if (ws && ws.rangeCount > 0 && !ws.isCollapsed) {
-            const range = ws.getRangeAt(0);
-            const editEl =
-              (range.commonAncestorContainer instanceof Element
-                ? range.commonAncestorContainer
-                : range.commonAncestorContainer.parentElement
-              )?.closest(".text-frame-edit") as HTMLElement | null;
-            if (!editEl) return;
-            const mode = e.shiftKey ? "clear" : "add";
-            const walkerRoot = isAllPagesSelected() ? editEl : range.commonAncestorContainer;
-          const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT);
-            const targets: { node: Text; start: number; end: number }[] = [];
-            let cur: Node | null =
-              range.commonAncestorContainer.nodeType === Node.TEXT_NODE
-                ? range.commonAncestorContainer
-                : walker.nextNode();
-            while (cur) {
-              if (cur.nodeType === Node.TEXT_NODE && (isAllPagesSelected() || range.intersectsNode(cur))) {
-                const t = cur as Text;
-                const start = !isAllPagesSelected() && t === range.startContainer ? range.startOffset : 0;
-                const end = !isAllPagesSelected() && t === range.endContainer ? range.endOffset : t.length;
-                if (end > start) targets.push({ node: t, start, end });
-              }
-              if (cur === range.commonAncestorContainer) break;
-              cur = walker.nextNode();
-            }
-            if (targets.length === 0) return;
-            try {
-              let changed = false;
-              for (const item of targets) {
-                const parentEl = item.node.parentElement;
-                const inlineFont = (parentEl?.style.fontFamily || "").toLowerCase();
-                const frameFont = (sel.frame.fontKey || "").toLowerCase();
-                if (
-                  mode === "add" &&
-                  (inlineFont.includes("gulzar") || (!inlineFont && frameFont.includes("gulzar")))
-                ) {
-                  continue;
-                }
-                const before = item.node.data.slice(0, item.start);
-                const mid = item.node.data.slice(item.start, item.end);
-                const after = item.node.data.slice(item.end);
-                const nextMid = await invoke<string>("apply_kashida_text", { text: mid, mode });
-                if (nextMid !== mid) {
-                  item.node.data = before + nextMid + after;
-                  item.end = item.start + nextMid.length;
-                  changed = true;
-                }
-              }
-              if (changed) {
-                const nextRange = document.createRange();
-                nextRange.setStart(targets[0].node, targets[0].start);
-                const last = targets[targets.length - 1];
-                nextRange.setEnd(last.node, last.end);
-                ws.removeAllRanges();
-                ws.addRange(nextRange);
-                editEl.dispatchEvent(new Event("input", { bubbles: true }));
-                editEl.focus();
-              }
-            } catch (err) {
-              console.error("[kashida] add/clear failed:", err);
-            }
-            return;
-          }
-          updateFrame(sel.page.id, sel.frame.id, { kashida: !sel.frame.kashida });
+        onMouseDown={(e) => e.preventDefault()}
+        title="Cycle Kashida strength (Ctrl+K): Off → 0.45 → 0.80"
+        className="rounded-md border border-line bg-paper/60 px-2.5 py-1 text-xs font-medium hover:bg-surface disabled:opacity-40"
+        onClick={() => {
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "k",
+              code: "KeyK",
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            })
+          );
         }}
       >
         Kashida
       </button>
-      <button
-        type="button"
-        disabled={!!disabled}
-        title="Extend Kashida by 1 step"
-        className="px-1.5 text-sm leading-none hover:bg-surface disabled:opacity-40"
-        onClick={async () => {
-          if (!sel) return;
-          const ws = window.getSelection();
-          if (!ws || ws.rangeCount === 0 || ws.isCollapsed) return;
-          const range = ws.getRangeAt(0);
-          const editEl =
-            (range.commonAncestorContainer instanceof Element
-              ? range.commonAncestorContainer
-              : range.commonAncestorContainer.parentElement
-            )?.closest(".text-frame-edit") as HTMLElement | null;
-          if (!editEl) return;
-          const walkerRoot = isAllPagesSelected() ? editEl : range.commonAncestorContainer;
-          const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT);
-          const targets: { node: Text; start: number; end: number }[] = [];
-          let cur: Node | null =
-            walkerRoot.nodeType === Node.TEXT_NODE
-              ? walkerRoot
-              : walker.nextNode();
-          while (cur) {
-            if (cur.nodeType === Node.TEXT_NODE && (isAllPagesSelected() || range.intersectsNode(cur))) {
-              const t = cur as Text;
-              const start = !isAllPagesSelected() && t === range.startContainer ? range.startOffset : 0;
-              const end = !isAllPagesSelected() && t === range.endContainer ? range.endOffset : t.length;
-              if (end > start) targets.push({ node: t, start, end });
-            }
-            if (cur === range.commonAncestorContainer) break;
-            cur = walker.nextNode();
-          }
-          if (targets.length === 0) return;
-          try {
-            let changed = false;
-            for (const item of targets) {
-              const parentEl = item.node.parentElement;
-              const inlineFont = (parentEl?.style.fontFamily || "").toLowerCase();
-              const frameFont = (sel.frame.fontKey || "").toLowerCase();
-              if (inlineFont.includes("gulzar") || (!inlineFont && frameFont.includes("gulzar"))) {
-                continue;
-              }
-              const before = item.node.data.slice(0, item.start);
-              const mid = item.node.data.slice(item.start, item.end);
-              const after = item.node.data.slice(item.end);
-              const nextMid = await invoke<string>("apply_kashida_text", { text: mid, mode: "add" });
-              if (nextMid !== mid) {
-                item.node.data = before + nextMid + after;
-                item.end = item.start + nextMid.length;
-                changed = true;
-              }
-            }
-            if (changed) {
-              const nextRange = document.createRange();
-              nextRange.setStart(targets[0].node, targets[0].start);
-              const last = targets[targets.length - 1];
-              nextRange.setEnd(last.node, last.end);
-              ws.removeAllRanges();
-              ws.addRange(nextRange);
-              editEl.dispatchEvent(new Event("input", { bubbles: true }));
-              editEl.focus();
-            }
-          } catch (err) {
-            console.error("[kashida] + failed:", err);
-          }
-        }}
-      >
-        +
-      </button>
-    </div>
       <span className="paragraph-divider" />
       <button disabled={!!disabled} onClick={() => indent(-24)} title="Reduce indentation from the paragraph’s starting edge">Decrease indent</button>
       <button disabled={!!disabled} onClick={() => indent(24)} title="Indent from the right for RTL text, or the left for LTR text">Increase indent</button>
