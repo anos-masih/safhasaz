@@ -906,10 +906,32 @@ function clearAllDocumentPages() {
 }
 
 // Bounded LRU caches for InPage-smooth typing, formatting, and cursor blink
+let globalKashidaStrength = 0;
+try {
+    const saved = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0");
+    if (Number.isFinite(saved) && saved >= 0 && saved <= 1) globalKashidaStrength = saved;
+} catch {}
+
+function showKashidaToast(msg: string) {
+    const id = "safhasaz-kashida-toast";
+    document.getElementById(id)?.remove();
+    const el = document.createElement("div");
+    el.id = id;
+    el.textContent = msg;
+    Object.assign(el.style, {
+        position: "fixed", bottom: "28px", left: "50%", transform: "translateX(-50%)",
+        background: "#111", color: "#fff", padding: "8px 16px", borderRadius: "999px",
+        fontSize: "13px", fontWeight: "600", zIndex: "99999", pointerEvents: "none",
+        boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+    });
+    document.body.appendChild(el);
+    window.setTimeout(() => el.remove(), 1800);
+}
+
 const MAX_SHAPE_CACHE = 600;
 const shapeCache = new Map<string, GlyphPath[]>();
 function getCachedShape(text: string, dir: Dir, fontKey: string): Promise<GlyphPath[]> {
-    const key = `${fontKey}\0${dir}\0${text}`;
+    const key = `${fontKey}\0${dir}\0${globalKashidaStrength}\0${text}`;
     const hit = shapeCache.get(key);
     if (hit) {
         shapeCache.delete(key);
@@ -920,6 +942,7 @@ function getCachedShape(text: string, dir: Dir, fontKey: string): Promise<GlyphP
         text,
         dir,
         fontKey,
+        kashidaStrength: globalKashidaStrength > 0 ? globalKashidaStrength : null,
     }).then((res) => {
         if (shapeCache.size >= MAX_SHAPE_CACHE) {
             const first = shapeCache.keys().next().value;
@@ -1784,6 +1807,27 @@ export function CanvasRichEditor({
                 e.preventDefault();
                 e.stopPropagation();
                 useDoc.getState().redo();
+            }
+
+            if (isMod && !e.shiftKey && !e.altKey && (keyLower === "k" || e.code === "KeyK")) {
+                e.preventDefault();
+                e.stopPropagation();
+                const steps = [0, 0.45, 0.8];
+                const idx = steps.findIndex((v) => Math.abs(v - globalKashidaStrength) < 0.05);
+                globalKashidaStrength = steps[(idx + 1) % steps.length];
+                try {
+                    localStorage.setItem("safhasaz.kashidaStrength", String(globalKashidaStrength));
+                } catch {}
+                shapeCache.clear();
+                path2DCache.clear();
+                const label =
+                    globalKashidaStrength === 0
+                        ? "Kashida: OFF (0.0)"
+                        : globalKashidaStrength < 0.6
+                            ? "Kashida: Medium (0.45)"
+                            : "Kashida: Strong (0.80)";
+                showKashidaToast(label);
+                emit();
             }
         };
 

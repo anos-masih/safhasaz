@@ -1639,6 +1639,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kashida-bezier"
+version = "0.5.1"
+source = "git+https://github.com/anos-masih/kashida-bezier?tag=v0.5.1#b1f82df7fc914d8df67b7198af2a5d9442c9074a"
+dependencies = [
+ "rustybuzz",
+ "ttf-parser",
+]
+
+[[package]]
 name = "kashida-rs"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2744,6 +2753,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 name = "safhasaz"
 version = "0.2.0"
 dependencies = [
+ "kashida-bezier",
  "kashida-rs",
  "reqwest 0.12.28",
  "rustybuzz",

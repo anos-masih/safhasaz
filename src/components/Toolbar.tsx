@@ -245,6 +245,7 @@ export function Toolbar() {
     const size = Math.max(8, Math.min(400, n));
     if (getSelectedMarkerList()) { updateSelectedMarkerList({ fontSize: size }); return; }
     formatTypography("font-size", `${size}px`, { fontSize: size });
+    setMetrics((prev) => (prev ? { ...prev, size } : prev));
   };
 
   // True when text is currently selected inside an editor
@@ -363,6 +364,7 @@ export function Toolbar() {
     <button
     disabled={dis}
     aria-label="Decrease font size"
+    onMouseDown={(e) => e.preventDefault()}
     onClick={() => { const base = current?.size ?? defaults?.fontSize ?? 18; if (!adjustSelectedMarkerSize(-2, base)) setSize(base - 2); }}
     className="flex h-full w-7 items-center justify-center rounded-l-lg text-ink-soft transition-colors hover:bg-paper-edge hover:text-ink disabled:opacity-45"
     >
@@ -378,6 +380,7 @@ export function Toolbar() {
     <button
     disabled={dis}
     aria-label="Increase font size"
+    onMouseDown={(e) => e.preventDefault()}
     onClick={() => { const base = current?.size ?? defaults?.fontSize ?? 18; if (!adjustSelectedMarkerSize(2, base)) setSize(base + 2); }}
     className="flex h-full w-7 items-center justify-center rounded-r-lg text-ink-soft transition-colors hover:bg-paper-edge hover:text-ink disabled:opacity-45"
     >

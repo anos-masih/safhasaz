@@ -301,9 +301,10 @@ fn get_shaped_glyph_paths(
     text: String,
     dir: Option<String>,
     font_key: Option<String>,
+    kashida_strength: Option<f32>,
 ) -> Result<Vec<shaper::GlyphPath>, String> {
     let bytes = shaper::load_font_by_key(font_key.as_deref().unwrap_or("noto-nastaliq"))?;
-    shaper::shape_with_font_bytes(&text, dir.as_deref(), &bytes)
+    shaper::shape_with_font_bytes_opts(&text, dir.as_deref(), &bytes, kashida_strength)
 }
 #[tauri::command]
 fn justify_line_with_kashida(

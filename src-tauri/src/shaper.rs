@@ -236,6 +236,15 @@ pub fn shape_with_font_bytes(
     dir: Option<&str>,
     font_bytes: &[u8],
 ) -> Result<Vec<GlyphPath>, String> {
+    shape_with_font_bytes_opts(text, dir, font_bytes, None)
+}
+
+pub fn shape_with_font_bytes_opts(
+    text: &str,
+    dir: Option<&str>,
+    font_bytes: &[u8],
+    kashida_strength: Option<f32>,
+) -> Result<Vec<GlyphPath>, String> {
     if text.is_empty() {
         return Ok(Vec::new());
     }
@@ -277,6 +286,35 @@ pub fn shape_with_font_bytes(
             ascender,
             descender,
         });
+    }
+
+    if let Some(strength) = kashida_strength {
+        if strength > 0.0 {
+            let mut kb_glyphs: Vec<kashida_bezier::GlyphPath> = glyphs
+                .iter()
+                .map(|g| kashida_bezier::GlyphPath {
+                    path_d: g.path_d.clone(),
+                    x_offset: g.x_offset,
+                    y_offset: g.y_offset,
+                    x_advance: g.x_advance,
+                    y_advance: g.y_advance,
+                    cluster: g.cluster,
+                    units_per_em: g.units_per_em as u16,
+                    ascender: g.ascender as i16,
+                    descender: g.descender as i16,
+                })
+                .collect();
+            let _ = kashida_bezier::apply_vector_kashida(
+                &face, &mut kb_glyphs, infos, text, strength
+            );
+            for (g, kb) in glyphs.iter_mut().zip(kb_glyphs.into_iter()) {
+                g.path_d = kb.path_d;
+                g.x_offset = kb.x_offset;
+                g.y_offset = kb.y_offset;
+                g.x_advance = kb.x_advance;
+                g.y_advance = kb.y_advance;
+            }
+        }
     }
 
     Ok(glyphs)
