@@ -1,29 +1,110 @@
 # SafhaSaz — صفحہ ساز
 
-## What's New in v0.2.1
+**Account-free, offline-first Urdu & Nastaliq desktop publishing for Linux.**
 
-- **Real-time Kashida Support**: Powered by `kashida-bezier v0.5.1` for smooth vector elongation across Urdu, Arabic, and Persian fonts.
-- **3-Level Kashida Toggle (`Ctrl+K`)**: Simple one-click `Kashida` button cycling cleanly between `Off`, `0.45`, and `0.80`.
-- **Font Size Stepper Fix**: Clicking `+` / `−` keeps text selected and steps smoothly on every click.
-- **Workspace & Header Polish**: Cleaner editor header with no duplicate title, plus left-aligned quick actions (`Write a document`, `Open file`, `Import PDF`, `Import InPage`, `Scan a document`).
+SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harfsaz) built with **Tauri v2**, **Rust**, **React**, **TypeScript**, and **WebKitGTK**. It brings smooth, real-time Nastaliq typography, genuine **Kashida-e-Seen** stretching via [`kashida-bezier`](https://github.com/anos-masih/kashida-bezier), and local file workflows without requiring an account or cloud sync.
 
-> **SafhaSaz** is an independent, account-free **Linux standalone** Urdu & RTL desktop publishing app — **based on [Harfsaz](https://harfsaz.com · Source: https://github.com/HarfSaz/harfsaz)**.
-> Not affiliated with or endorsed by HarfSaz.
+[Latest Release](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fanos-masih%2Fsafhasaz%2Freleases)
+[Platform](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fanos-masih%2Fsafhasaz%2Freleases)
+[](https://github.com/anos-masih/kashida-bezier)
 
-## Features
-- Account-free local workspace (no sign-in or billing gating)
-- Nastaliq & RTL OpenType shaping via pure-Rust rustybuzz
-- System Urdu font auto-discovery + bundled OFL fonts
-- Real-time Kashida stepper with shape-time U+0640 guard
-- OnlyOffice-style multi-document tabs
-- Rich clipboard paste, word-spacing & line-height steppers, 4-side page margins
-- InPage-style page insert (Alt+I) & delete (Alt+Delete)
-- Local AI / BYOK (Google Gemini compatible) for proofreading & OCR auto-pagination
+---
 
-## Build (Linux)
-Run: pnpm install && pnpm exec tsc --noEmit && pnpm tauri build --bundles deb,rpm,appimage
+## Key Features
 
-## License & Attribution
-- Licensed under GNU AGPL-3.0-or-later (see LICENSE and COPYRIGHT).
-- Based on Harfsaz Copyright (C) 2024-2026 HarfSaz ([https://harfsaz.com · Source: https://github.com/HarfSaz/harfsaz](https://harfsaz.com · Source: https://github.com/HarfSaz/harfsaz)).
-- Upstream name, logo, wordmark, and proprietary Harfsaz Kufi font are not used here (see TRADEMARKS.md).
+### Urdu & Nastaliq Typography
+- **Real-time Kashida-e-Seen (`kashida-bezier v0.5.2`)**: Dedicated **Kashida: Off / Medium / High** selector right in the Paragraph Bar with instant canvas re-shaping. Stretches initial and medial `س` / `ش` (e.g., *شکر*, *شفقت*, *پرستار*, *پرستش*, *سچائی*) while keeping final Bari Yeh (`ے` / `ۓ`) words intact (e.g., *ہے*, *کے*, *لیے*, *پیسے*, *کرتے*).
+- **Live Canvas Rich Editor**: High-DPI canvas rendering with aligned **Write** and **Print preview** modes.
+- **Full Typography Controls**: Font selector (`Noto Nastaliq Urdu` default), live **Size (`−` / `+`)**, **Bold / Italic / Underline**, **Text Color**, **Alignment**, **RTL / LTR** direction, **Line height**, **Word spacing**, and **Symbols**.
+- **Urdu Phonetic & `pk` Keyboard Support**: Shortcuts resolve via physical `e.code` alongside `e.key` so `Ctrl+Z`, `Ctrl+Y`, `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K`, `Ctrl+A`, and `Alt+I` work seamlessly on both US and Pakistani Urdu (`pk`) keyboard layouts.
+
+### Lists, Layout & Pagination
+- **Stable Numbering & Bullets**: Crisp RTL markers (`1. Numbering`, `• Bullets`) with index-based DOM grouping, numeral format switcher (`۱۲۳`, Arabic-Indic, Persian, decimal), and clean caret placement.
+- **Multi-Page Flow**: Automatic overflow pagination (`onOverflow`) across pages, cross-page **`Enter`** navigation at the bottom of a page, and quick page insertion (`Alt+I`).
+- **Tables & Frames**: Insert tables, text frames, images, and shapes; inspect layout with rulers and dashed margin guides.
+
+### Standalone Local Workspace
+- **No Account Required**: Straight into a local-first workspace with quick actions:
+  - **Documents**
+  - **Write a document**
+  - **Open file**
+  - **Import PDF**
+  - **Import InPage (`.inp`)**
+  - **Scan a document**
+- **Export / Print**: Built-in print preview and export workflow.
+
+---
+
+## What's New in `v0.2.2`
+
+- **Fixed disappearing Line 1 on `Enter`**: `parseEditorDom` now normalizes bare direct text/inline siblings into `<div>` blocks while preserving live caret selection, eliminating the WebKitGTK bug where line 1 vanished after pressing `Enter`.
+- **Cross-page `Enter` reliability**: Cancels pending auto-pagination timers when pressing `Enter` at the bottom of a page so handlers no longer race.
+- **Numbering & Bullet stability**: Cleaner grouping and line-wise marker behavior after block normalization.
+- **`Ctrl+A` editing fixes**: `Ctrl+A` followed by `Backspace`/`Delete` clears all pages cleanly; `Ctrl+A` paste replaces the full selection synchronously.
+- **Keyboard shortcuts restored**: Fixed event listener cleanup in `CanvasRichEditor.tsx` so `Ctrl+Z/Y/B/I/U/K` fire reliably.
+- **Kashida selector upgrade**: Replaced legacy stepper buttons with a compact **Kashida: Off / Medium / High** dropdown synced with clean toast labels and immediate shape/path cache invalidation.
+- **Workspace & toolbar polish**: Cleaned up `MenuBar` (removed duplicate `Untitled` label) and `LocalWorkspace` quick actions; added `onMouseDown` focus preservation on Font Size `−`/`+`, `1. Numbering`, and `• Bullets`.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
+
+---
+
+## Installation (Linux)
+
+Download the latest packages from the [Releases page](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fanos-masih%2Fsafhasaz%2Freleases):
+
+- **Debian / Ubuntu (`.deb`)**:
+  ```bash
+  sudo dpkg -i SafhaSaz_*.deb
+  ```
+- **Fedora / RHEL / openSUSE (`.rpm`)**:
+  ```bash
+  sudo rpm -i SafhaSaz-*.rpm
+  ```
+- **Portable (`.AppImage`)**:
+  ```bash
+  chmod +x SafhaSaz_*.AppImage
+  ./SafhaSaz_*.AppImage
+  ```
+
+Verify downloads against the attached `SHA256SUMS` file:
+```bash
+sha256sum -c SHA256SUMS
+```
+
+---
+
+## Building from Source
+
+### Prerequisites
+- Rust toolchain (`rustup` + `cargo`)
+- Node.js & `pnpm`
+- Tauri v2 Linux dependencies (`libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`)
+
+### Build & Run
+```bash
+git clone https://github.com/anos-masih/safhasaz.git
+cd safhasaz
+pnpm install
+pnpm tauri dev     # development mode
+pnpm tauri build   # produce .deb, .rpm, and .AppImage bundles
+```
+
+Generated bundles are placed in `src-tauri/target/release/bundle/`.
+
+---
+
+## Roadmap
+
+- **Experimental full InPage (`.inp`) import**: Extended parsing for `0x3296` formatting markers (sizes, styles, alignment).
+- **Extended Urdu/Nastaliq Font Support**: Curated open-source (OFL) Urdu/Arabic fonts plus automatic discovery of local system OTF/TTF fonts (`~/.local/share/fonts`, `/usr/share/fonts`).
+- **Table column drag-resize**: Interactive column border dragging.
+- **Undo snapshot refinements**: Finer-grained Undo history across formatting, list, and paste actions.
+
+---
+
+## Credits
+
+- Upstream project: [HarfSaz](https://github.com/HarfSaz/harfsaz)
+- Kashida shaping engine: [`kashida-bezier`](https://github.com/anos-masih/kashida-bezier)
+- Default Nastaliq font: Noto Nastaliq Urdu
