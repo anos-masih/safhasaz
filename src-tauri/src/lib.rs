@@ -240,6 +240,16 @@ fn list_system_fonts() -> Vec<shaper::SystemFontInfo> {
 }
 
 #[tauri::command]
+fn import_user_font(file_name: String, bytes: Vec<u8>) -> Result<shaper::SystemFontInfo, String> {
+    shaper::import_user_font(file_name, bytes)
+}
+
+#[tauri::command]
+fn import_user_font_path(src_path: String) -> Result<shaper::SystemFontInfo, String> {
+    shaper::import_user_font_path(src_path)
+}
+
+#[tauri::command]
 fn spell_status() -> spell::SpellStatus {
     spell::status()
 }
@@ -289,6 +299,8 @@ pub fn run() {
         justify_line_with_kashida,
             apply_kashida_text,
             list_system_fonts,
+            import_user_font,
+            import_user_font_path,
             spell_status,
             check_spelling_offline,
             add_word_to_dict,

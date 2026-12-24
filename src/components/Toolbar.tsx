@@ -121,7 +121,8 @@ export function Toolbar() {
   const [, setMarkerTick] = useState(0);
   useEffect(() => subscribeSelectedMarker(() => setMarkerTick((n) => n + 1)), []);
   const [sysFontOptions, setSysFontOptions] = useState<SelectOption[]>([]);
-  useEffect(() => {
+  const fontInputRef = useRef<HTMLInputElement | null>(null);
+  const refreshSystemFonts = () =>
     invoke<{ name: string; path: string }[]>("list_system_fonts")
       .then((list) => {
         registerSystemFonts(list);
@@ -134,6 +135,15 @@ export function Toolbar() {
         );
       })
       .catch(() => {});
+  useEffect(() => {
+    refreshSystemFonts();
+    const onUpdated = async (e: Event) => {
+      const lastKey = (e as CustomEvent<string>).detail;
+      await refreshSystemFonts();
+      if (lastKey) formatTypography("font-family", `"${getFont(lastKey).cssFamily}", serif`, { fontKey: lastKey });
+    };
+    window.addEventListener("safhasaz-fonts-updated", onUpdated);
+    return () => window.removeEventListener("safhasaz-fonts-updated", onUpdated);
   }, []);
 
   const sel = useSelectedFrame();
@@ -352,7 +362,10 @@ export function Toolbar() {
     ariaLabel="Font"
     value={current?.font || defaults?.fontKey || "noto-nastaliq"}
     disabled={dis}
-    onChange={(v) => formatTypography("font-family", `"${getFont(v).cssFamily}", serif`, { fontKey: v })}
+    onChange={(v) => {
+      if (v === "__import_font__") { fontInputRef.current?.click(); return; }
+      formatTypography("font-family", `"${getFont(v).cssFamily}", serif`, { fontKey: v });
+    }}
     options={[...FONT_OPTIONS, ...sysFontOptions]}
     className="w-[170px]"
     />

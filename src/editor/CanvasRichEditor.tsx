@@ -1935,9 +1935,14 @@ export function CanvasRichEditor({
         .flat()
         .flat()
         .find((g) => g.units_per_em > 0);
-        const ascenderPx = sampleGlyph
-        ? (sampleGlyph.ascender / sampleGlyph.units_per_em) * baseFontSize
-        : baseFontSize * 0.9;
+        const firstLineFs = (shapedState.paragraphs[0]?.charStyles ?? []).reduce(
+            (mx, c) => Math.max(mx, c.fontSize),
+            shapedState.paragraphs[0]?.effectiveFontSize || baseFontSize
+        );
+        const rawAscenderPx = sampleGlyph
+            ? (sampleGlyph.ascender / sampleGlyph.units_per_em) * firstLineFs
+            : firstLineFs * 0.9;
+        const ascenderPx = Math.max(rawAscenderPx, firstLineFs * 1.15);
 
         const maxLineWidth = Math.max(20, size.width - paddingX * 2);
         const rightEdgeX = size.width - paddingX;
@@ -1960,9 +1965,10 @@ export function CanvasRichEditor({
             allLines = lc.lines;
         } else {
             allLines = [];
+            const topLeading = Math.max(0, (lineHeightMult - 1.5) * firstLineFs * 0.25);
             let currentBaselineY = Math.max(
-                baseFontSize * 0.85,
-                stylePaddingTop + styleMarginTop + ascenderPx
+                firstLineFs * 1.15,
+                stylePaddingTop + styleMarginTop + ascenderPx + topLeading
             );
             const canvasRectForLayout = hasTable ? canvas.getBoundingClientRect() : null;
             const scaleXLayout =

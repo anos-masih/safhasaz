@@ -549,7 +549,8 @@ pub fn list_system_fonts() -> Vec<SystemFontInfo> {
                         "kashida", "scheherazade", "lateef", "kufi", "ruqaa", "diwani",
                         "thuluth", "arab", "farsi", "persian", "vazirmatn", "bashir",
                     ].iter().any(|kw| lower.contains(kw));
-                    if !name.is_empty() && is_urdu && !is_kbd_helper {
+                    let in_safhasaz = path.to_string_lossy().contains("safhasaz");
+                    if !name.is_empty() && (in_safhasaz || is_urdu) && !is_kbd_helper {
                         out.push(SystemFontInfo {
                             name,
                             path: path.to_string_lossy().into_owned(),
@@ -566,4 +567,40 @@ pub fn list_system_fonts() -> Vec<SystemFontInfo> {
     results.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     results.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
     results
+}
+
+
+pub fn import_user_font(file_name: String, bytes: Vec<u8>) -> Result<SystemFontInfo, String> {
+    if bytes.is_empty() {
+        return Err("Font file is empty".into());
+    }
+    let safe_name = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "Invalid filename".to_string())?
+        .to_string();
+    let lower = safe_name.to_ascii_lowercase();
+    if !lower.ends_with(".ttf") && !lower.ends_with(".otf") {
+        return Err("Only .ttf and .otf fonts are supported".into());
+    }
+    let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
+    let dir = std::path::PathBuf::from(home).join(".local/share/fonts/safhasaz");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dest = dir.join(&safe_name);
+    std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("fc-cache").arg("-f").arg(&dir).output();
+    let name = dest.file_stem().and_then(|s| s.to_str()).unwrap_or(&safe_name).to_string();
+    Ok(SystemFontInfo {
+        name,
+        path: dest.to_string_lossy().into_owned(),
+    })
+}
+
+
+pub fn import_user_font_path(src_path: String) -> Result<SystemFontInfo, String> {
+    let p = std::path::Path::new(&src_path);
+    let file_name = p.file_name().and_then(|s| s.to_str())
+        .ok_or_else(|| "Invalid font path".to_string())?.to_string();
+    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    import_user_font(file_name, bytes)
 }

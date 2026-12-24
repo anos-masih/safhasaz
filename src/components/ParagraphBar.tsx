@@ -16,6 +16,14 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
     const saved = useRef<Range | null>(null);
     const applySpacingOnClose = useRef(false);
     const [ready, setReady] = useState(false);
+  const [kashida, setKashida] = useState(() => {
+    try { return Number(localStorage.getItem("safhasaz.kashidaStrength") || "0") || 0; } catch { return 0; }
+  });
+  useEffect(() => {
+    const onK = (e: Event) => setKashida(Number((e as CustomEvent<number>).detail) || 0);
+    window.addEventListener("safhasaz-kashida", onK);
+    return () => window.removeEventListener("safhasaz-kashida", onK);
+  }, []);
     const [style, setStyle] = useState("");
     const [list, setList] = useState("");
     const [tableOpen, setTableOpen] = useState(false);
@@ -217,8 +225,11 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
         })()}
         className="rounded-md border border-line bg-paper/60 px-2 py-1 text-xs font-medium hover:bg-surface disabled:opacity-40"
         title="Kashida strength (Ctrl+K)"
+        value={String(kashida)}
         onChange={(e) => {
-          window.dispatchEvent(new CustomEvent("safhasaz-kashida-set", { detail: Number(e.target.value) }));
+          const val = Number(e.target.value);
+          setKashida(val);
+          window.dispatchEvent(new CustomEvent("safhasaz-kashida-set", { detail: val }));
         }}
       >
         <option value="0">Kashida: Off</option>

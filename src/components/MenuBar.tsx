@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useWorkspace } from "../lib/workspace";
 import { isTauri } from "../lib/tauri";
 import { Sparkles, Undo, Redo } from "./ui/icons";
@@ -138,6 +140,22 @@ export function MenuBar() {
           </MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={() => setOcrOpen(true)}>Scan handwriting (OCR)…</MenuItem>
+          <MenuItem onSelect={() => (async () => {
+            try {
+              const picked = await openDialog({
+                title: "Import Urdu / OpenType Fonts",
+                multiple: true,
+                filters: [{ name: "Fonts", extensions: ["ttf", "otf"] }],
+              });
+              const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
+              let lastKey = "";
+              for (const srcPath of paths) {
+                const info = await invoke<{ name: string; path: string }>("import_user_font_path", { srcPath });
+                lastKey = `sys:${info.path}`;
+              }
+              if (lastKey) window.dispatchEvent(new CustomEvent("safhasaz-fonts-updated", { detail: lastKey }));
+            } catch {}
+          })()}>Import font (.ttf / .otf)…</MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={addPage}>Page</MenuItem>
         </Menu>
