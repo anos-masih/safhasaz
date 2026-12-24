@@ -343,6 +343,31 @@ function parseEditorDom(
         overrideAlign?: AlignType
 ): { paragraphs: DomParagraph[]; segments: DomTextSegment[] } {
     const blockSelector = "div,p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote";
+    const directKids = Array.from(host.childNodes);
+    const hasBlockKid = directKids.some(
+        (n) => n.nodeType === 1 && (n as Element).matches(blockSelector + ",ol,ul,table")
+    );
+    if (hasBlockKid) {
+        const ws = window.getSelection();
+        const r = ws && ws.rangeCount > 0 ? ws.getRangeAt(0) : null;
+        const sc = r?.startContainer, so = r?.startOffset ?? 0;
+        const ec = r?.endContainer, eo = r?.endOffset ?? 0;
+        let wrap: HTMLDivElement | null = null;
+        let changed = false;
+        for (const n of directKids) {
+            const isBlock = n.nodeType === 1 && (n as Element).matches(blockSelector + ",ol,ul,table");
+            if (isBlock) { wrap = null; continue; }
+            if (n.nodeType === 3 && !(n.nodeValue ?? "").length) continue;
+            if (!wrap) { wrap = document.createElement("div"); host.insertBefore(wrap, n); }
+            wrap.appendChild(n);
+            changed = true;
+        }
+        if (changed && ws && sc && ec && host.contains(sc) && host.contains(ec)) {
+            const nr = document.createRange();
+            nr.setStart(sc, so); nr.setEnd(ec, eo);
+            ws.removeAllRanges(); ws.addRange(nr);
+        }
+    }
     const allBlocks = Array.from(host.querySelectorAll<HTMLElement>(blockSelector));
     const leafBlocks = allBlocks.filter(
         (el) => !Array.from(el.children).some((c) => c.matches(blockSelector))
@@ -1725,6 +1750,7 @@ export function CanvasRichEditor({
                         if (atEnd) {
                             e.preventDefault();
                             e.stopPropagation();
+                            if (overflowTimerRef.current !== null) { window.clearTimeout(overflowTimerRef.current); overflowTimerRef.current = null; }
                             const st = useDoc.getState();
                             const pageIdx = st.pages.findIndex((pg) => pg.frames.some((fr) => fr.id === frameId));
                             let nextPage = pageIdx >= 0 ? st.pages[pageIdx + 1] : undefined;
