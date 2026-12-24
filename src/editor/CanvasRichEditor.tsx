@@ -1171,6 +1171,7 @@ export function CanvasRichEditor({
         (event?: Event | React.FormEvent) => {
             const el = hostRef.current;
             if (!el || el.dataset.formatting === "true") return;
+            if (el.scrollTop !== 0) el.scrollTop = 0;
             const nextHtml = el.innerHTML;
             setDomVersion((v) => v + 1);
             if (nextHtml === lastEmitted.current) return;
@@ -1223,6 +1224,24 @@ export function CanvasRichEditor({
 
         function onPaste(e: ClipboardEvent) {
             if (!e.clipboardData) return;
+            const _hostP = hostRef.current;
+            if (isAllPagesSelected() && _hostP) {
+                clearAllDocumentPages();
+                _hostP.innerHTML = "";
+                const _rr = document.createRange();
+                _rr.selectNodeContents(_hostP);
+                _rr.collapse(true);
+                const _s = window.getSelection();
+                _s?.removeAllRanges();
+                _s?.addRange(_rr);
+            } else {
+                const _psel = window.getSelection();
+                if (_psel && _psel.rangeCount > 0 && !_psel.isCollapsed) {
+                    const _r = _psel.getRangeAt(0);
+                    _r.deleteContents();
+                    _r.collapse(true);
+                }
+            }
             const rawHtml = e.clipboardData.getData("text/html");
             const safeHtml = rawHtml ? sanitizeStoredHtml(rawHtml) : null;
             if (safeHtml && safeHtml.trim()) {
@@ -1817,23 +1836,39 @@ export function CanvasRichEditor({
                 globalKashidaStrength = steps[(idx + 1) % steps.length];
                 try {
                     localStorage.setItem("safhasaz.kashidaStrength", String(globalKashidaStrength));
+                window.dispatchEvent(new CustomEvent("safhasaz-kashida", { detail: globalKashidaStrength }));
                 } catch {}
-                shapeCache.clear();
-                path2DCache.clear();
                 const label =
                     globalKashidaStrength === 0
-                        ? "Kashida: OFF (0.0)"
+                        ? "Kashida: Off"
                         : globalKashidaStrength < 0.6
-                            ? "Kashida: Medium (0.45)"
-                            : "Kashida: Strong (0.80)";
+                            ? "Kashida: Medium"
+                            : "Kashida: High";
+                shapeCache.clear();
+                path2DCache.clear();
                 showKashidaToast(label);
+                setDomVersion((v) => v + 1);
                 emit();
             }
         };
 
+        const onSetKashida = (ev: Event) => {
+            const val = Number((ev as CustomEvent<number>).detail);
+            if (!Number.isFinite(val)) return;
+            globalKashidaStrength = Math.max(0, Math.min(1, val));
+            try { localStorage.setItem("safhasaz.kashidaStrength", String(globalKashidaStrength)); } catch {}
+            shapeCache.clear();
+            path2DCache.clear();
+            showKashidaToast(val === 0 ? "Kashida: Off" : val < 0.6 ? "Kashida: Medium" : "Kashida: High");
+            setDomVersion((v) => v + 1);
+            emit();
+        };
+        window.addEventListener("safhasaz-kashida-set", onSetKashida);
         window.addEventListener("keydown", onGlobalKeyDown, { capture: true });
-        return () =>
-        window.removeEventListener("keydown", onGlobalKeyDown, { capture: true });
+        return () => {
+            window.removeEventListener("safhasaz-kashida-set", onSetKashida);
+            window.removeEventListener("keydown", onGlobalKeyDown, { capture: true });
+        };
     }, [readOnly, frameId, emit, syncSelectionFromDom]);
 
     useEffect(() => {
@@ -2166,12 +2201,17 @@ export function CanvasRichEditor({
                     : Math.round(markerBaseFs * (line.listMarker.match(/^[0-9]/) ? 0.78 : 0.92));
                 ctx.fillStyle = markerColor;
                 ctx.font = `${markerItalic ? "italic " : ""}${markerBold ? "bold " : ""}${finalMarkerFs}px sans-serif`;
+                if ("direction" in ctx) (ctx as CanvasRenderingContext2D & { direction: string }).direction = line.dir;
                 ctx.textAlign = line.dir === "rtl" ? "left" : "right";
+                const mw = Math.max(16, ctx.measureText(line.listMarker).width + 6);
+                const rawX =
+                line.dir === "rtl"
+                ? rightEdgeX - indentPx + Math.max(baseFontSize, finalMarkerFs) * 0.35
+                : paddingX + indentPx - Math.max(baseFontSize, finalMarkerFs) * 0.35;
                 const markerX =
                 line.dir === "rtl"
-                ? rightEdgeX - indentPx + baseFontSize * 0.35
-                : paddingX + indentPx - baseFontSize * 0.35;
-                const mw = Math.max(16, ctx.measureText(line.listMarker).width + 6);
+                ? Math.min(rawX, rightEdgeX - mw + 6)
+                : Math.max(rawX, paddingX + mw - 6);
                 const boxX = line.dir === "rtl" ? markerX - 3 : markerX - mw + 3;
                 const boxY = line.baselineY - finalMarkerFs * 0.95;
                 const boxH = finalMarkerFs * 1.2;

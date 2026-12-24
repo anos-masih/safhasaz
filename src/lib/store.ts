@@ -584,7 +584,9 @@ export const useDoc = create<DocState>((set, get) => {
         const frameChanged = lastEditFrame !== frameId;
         const paused = now - lastEditAt > COALESCE_PAUSE_MS;
         const startsNewWord = endsAtWordBoundary(prevText);
-        const formattingChanged = checkpoint || (nextText === prevText && nextHtml !== prevHtml);
+        const structChanged = /<(?:ol|ul|li)\b/i.test(nextHtml) !== /<(?:ol|ul|li)\b/i.test(prevHtml);
+        const linesChanged = prevText.split(/\r?\n/).length !== nextText.split(/\r?\n/).length;
+        const formattingChanged = checkpoint || structChanged || linesChanged || (nextText === prevText && nextHtml !== prevHtml);
         const newGroup = formattingChanged || frameChanged || paused || startsNewWord;
 
         // Snapshot to open a new group, OR on the very first edit; else coalesce.

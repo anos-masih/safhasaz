@@ -186,6 +186,7 @@ body.harfsaz-exporting .text-frame.selected {
   border: 1px dashed rgba(154, 107, 63, 0.25);
 }
 .text-frame-edit {
+  overflow: hidden;
   font-family: var(--nastaliq);
   line-height: 1.7;            /* generous, but not so loose it floats the first line */
   color: var(--ink);

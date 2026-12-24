@@ -463,7 +463,7 @@ export function Toolbar() {
     min={1}
     max={4}
     disabled={dis}
-    onChange={(n) => formatTypography("line-height", String(n), { lineHeight: n })}
+    onChange={(n) => { formatTypography("line-height", String(n), { lineHeight: n }); setMetrics((p) => (p ? { ...p, leading: n } : p)); }}
     />
     </Group>
     <Group label="Word spacing">
@@ -475,7 +475,7 @@ export function Toolbar() {
     min={-2}
     max={30}
     disabled={dis}
-    onChange={(n) => formatTypography("letter-spacing", `${n}px`, { letterSpacing: n })}
+    onChange={(n) => { formatTypography("letter-spacing", `${n}px`, { letterSpacing: n }); setMetrics((p) => (p ? { ...p, spacing: n } : p)); }}
     />
     </Group>
     </div>

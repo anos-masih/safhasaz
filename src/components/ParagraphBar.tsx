@@ -43,9 +43,9 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
         const node = range.startContainer;
         setInsideTable(!!(node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement)?.closest("td,th"));
         const blocks = selectedParagraphs(root, range);
-        setReady(blocks.length > 0);
+        setReady(blocks.length > 0 || rangeInEditor(root, range));
         const styles = new Set(blocks.map((b) => b.dataset.harfsazStyle ?? "body"));
-        setStyle(styles.size === 1 ? [...styles][0] : "");
+        setStyle(styles.size === 1 ? [...styles][0] : styles.size === 0 ? "body" : "");
         const lists = new Set(blocks.map((b) => b.closest("ol,ul")?.tagName ?? ""));
         setList(lists.size === 1 ? [...lists][0] : "");
       };
@@ -57,7 +57,9 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
 
     function run(action: (root: HTMLElement, blocks: HTMLElement[]) => void) {
       const root = frameId ? editorForFrame(frameId) : undefined;
-      const range = saved.current;
+      const ws = window.getSelection();
+      const live = ws && ws.rangeCount > 0 && root && rangeInEditor(root, ws.getRangeAt(0)) ? ws.getRangeAt(0) : null;
+      const range = live ?? saved.current;
       if (!root || !range || !rangeInEditor(root, range)) return;
       root.focus();
       const selection = window.getSelection();
@@ -78,7 +80,70 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
     }
     function toggleList(ordered: boolean) {
       run((root) => {
-        document.execCommand(ordered ? "insertOrderedList" : "insertUnorderedList");
+        const tag = ordered ? "ol" : "ul";
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const r = sel.getRangeAt(0);
+        const topChild = (n: Node | null): ChildNode | null => {
+          while (n && n.parentNode !== root) n = n.parentNode;
+          return n as ChildNode | null;
+        };
+        const sTop = topChild(r.startContainer);
+        const eTop = topChild(r.endContainer);
+        for (const n of Array.from(root.childNodes)) {
+          if (n.nodeType === Node.TEXT_NODE && (n.textContent || "").trim().length > 0) {
+            const d = document.createElement("div");
+            root.insertBefore(d, n);
+            d.appendChild(n);
+          }
+        }
+        const kids = Array.from(root.childNodes);
+        const i1 = sTop && kids.includes(sTop) ? kids.indexOf(sTop) : 0;
+        const i2 = eTop && kids.includes(eTop) ? kids.indexOf(eTop) : kids.length - 1;
+        const a = Math.max(0, Math.min(i1, i2));
+        const b = Math.min(kids.length - 1, Math.max(i1, i2));
+        const slice = kids.slice(a, b + 1);
+        if (slice.length === 1 && slice[0].nodeName.toLowerCase() === tag) {
+          const list = slice[0] as HTMLElement;
+          const frag = document.createDocumentFragment();
+          for (const li of Array.from(list.querySelectorAll("li"))) {
+            const d = document.createElement("div");
+            while (li.firstChild) d.appendChild(li.firstChild);
+            frag.appendChild(d);
+          }
+          list.replaceWith(frag);
+          return;
+        }
+        const listEl = document.createElement(tag);
+        const anchor = slice[0];
+        root.insertBefore(listEl, anchor);
+        let buf: ChildNode[] = [];
+        const flush = () => {
+          if (!buf.length) return;
+          const li = document.createElement("li");
+          for (const x of buf) li.appendChild(x);
+          if ((li.textContent || "").trim().length > 0) listEl.appendChild(li);
+          buf = [];
+        };
+        for (const n of slice) {
+          if (n.nodeName === "BR") { flush(); n.remove(); }
+          else if (["DIV","P","H1","H2","H3","H4","H5","H6","BLOCKQUOTE"].includes(n.nodeName)) {
+            flush();
+            const li = document.createElement("li");
+            while (n.firstChild) li.appendChild(n.firstChild);
+            n.remove();
+            if ((li.textContent || "").trim().length > 0) listEl.appendChild(li);
+          } else if (n.nodeName === "OL" || n.nodeName === "UL") {
+            flush();
+            for (const oldLi of Array.from((n as HTMLElement).querySelectorAll("li"))) {
+              listEl.appendChild(oldLi);
+            }
+            n.remove();
+          } else {
+            buf.push(n);
+          }
+        }
+        flush();
         formatList(root, numerals);
       });
     }
@@ -132,8 +197,8 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
       {PARAGRAPH_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
       </select>
       <span className="paragraph-divider" />
-      <button disabled={!!disabled} aria-pressed={list === "UL"} onClick={() => toggleList(false)}>• Bullets</button>
-      <button disabled={!!disabled} aria-pressed={list === "OL"} onClick={() => toggleList(true)}>1. Numbering</button>
+      <button disabled={!!disabled} onMouseDown={(e) => e.preventDefault()} aria-pressed={list === "UL"} onClick={() => toggleList(false)}>• Bullets</button>
+      <button disabled={!!disabled} onMouseDown={(e) => e.preventDefault()} aria-pressed={list === "OL"} onClick={() => toggleList(true)}>1. Numbering</button>
       <select aria-label="List numeral style" disabled={!!disabled} value={numerals} onChange={(e) => {
         const next = e.target.value as NumeralStyle;
         setNumerals(next);
@@ -144,26 +209,22 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
       }}>
       <option value="decimal">123</option><option value="arabic-indic">١٢٣</option><option value="persian">۱۲۳</option>
       </select>
-      <button
-        type="button"
-        disabled={!!disabled}
-        onMouseDown={(e) => e.preventDefault()}
-        title="Cycle Kashida strength (Ctrl+K): Off → 0.45 → 0.80"
-        className="rounded-md border border-line bg-paper/60 px-2.5 py-1 text-xs font-medium hover:bg-surface disabled:opacity-40"
-        onClick={() => {
-          window.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key: "k",
-              code: "KeyK",
-              ctrlKey: true,
-              bubbles: true,
-              cancelable: true,
-            })
-          );
+      <select
+        aria-label="Kashida strength"
+        disabled={mode !== "edit"}
+        defaultValue={(() => {
+          try { const v = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0"); return v === 0 ? "0" : v < 0.6 ? "0.45" : "0.8"; } catch { return "0"; }
+        })()}
+        className="rounded-md border border-line bg-paper/60 px-2 py-1 text-xs font-medium hover:bg-surface disabled:opacity-40"
+        title="Kashida strength (Ctrl+K)"
+        onChange={(e) => {
+          window.dispatchEvent(new CustomEvent("safhasaz-kashida-set", { detail: Number(e.target.value) }));
         }}
       >
-        Kashida
-      </button>
+        <option value="0">Kashida: Off</option>
+        <option value="0.45">Kashida: Medium</option>
+        <option value="0.8">Kashida: High</option>
+      </select>
       <span className="paragraph-divider" />
       <button disabled={!!disabled} onClick={() => indent(-24)} title="Reduce indentation from the paragraph’s starting edge">Decrease indent</button>
       <button disabled={!!disabled} onClick={() => indent(24)} title="Indent from the right for RTL text, or the left for LTR text">Increase indent</button>

@@ -122,7 +122,7 @@ function load(pages: Page[], name: string) {
 /** Import an InPage .inp file into a new document. */
 export async function importInpageDocument(): Promise<boolean> {
   if (!isTauri()) {
-    alert("InPage (.inp) import runs in the desktop app — its Rust decoder reads the InPage record format. Download it from harfsaz.com/download.");
+    alert("InPage (.inp) import runs in the desktop app — its Rust decoder reads the InPage record format. Download it from github.com/anos-masih/safhasaz/releases.");
     return false;
   }
   if (!confirmDiscard()) return false;
