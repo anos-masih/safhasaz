@@ -1914,7 +1914,7 @@ export function CanvasRichEditor({
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
 
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = Math.min(3, Math.max(window.devicePixelRatio || 1, 2));
         canvas.width = Math.round(size.width * dpr);
         canvas.height = Math.round(size.height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -34,6 +34,12 @@ pub struct InpageDoc {
     /// True when the pre-3.0 record format was found and decoded (reliable).
     /// False when we fell back to the UTF-16 heuristic for newer files.
     pub legacy_format: bool,
+    /// Rich HTML paragraphs recovered from InPage 3.x style runs (bold, underline, size).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+    /// Default document font size (pt) when present in InPage 3.x base style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_font_size: Option<f32>,
 }
 
 const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -262,14 +268,200 @@ fn extract_utf16_runs(raw: &[u8]) -> Vec<String> {
     paragraphs
 }
 
+
+
+fn read_ole2_stream(data: &[u8], target: &str) -> Option<Vec<u8>> {
+    if data.len() < 512 || !is_inpage(data) { return None; }
+    let shift = u16::from_le_bytes([data[30], data[31]]) as usize;
+    let sec_size = 1usize.checked_shl(shift as u32)?;
+    let fat_count = u32::from_le_bytes(data[44..48].try_into().ok()?) as usize;
+    let first_dir = u32::from_le_bytes(data[48..52].try_into().ok()?);
+    let mut fat: Vec<u32> = Vec::new();
+    for i in 0..fat_count.min(109) {
+        let s = u32::from_le_bytes(data[76 + i * 4..80 + i * 4].try_into().ok()?);
+        if s >= 0xFFFF_FFFC { continue; }
+        let off = (s as usize + 1).checked_mul(sec_size)?;
+        if off + sec_size > data.len() { break; }
+        for c in data[off..off + sec_size].chunks_exact(4) {
+            fat.push(u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+        }
+    }
+    let read_chain = |start: u32| -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut s = start;
+        let mut seen = std::collections::HashSet::new();
+        while s < 0xFFFF_FFFA && seen.insert(s) {
+            let off = (s as usize + 1) * sec_size;
+            if off + sec_size > data.len() { break; }
+            out.extend_from_slice(&data[off..off + sec_size]);
+            s = *fat.get(s as usize).unwrap_or(&0xFFFF_FFFE);
+        }
+        out
+    };
+    let dir = read_chain(first_dir);
+    for ent in dir.chunks_exact(128) {
+        let name_len = u16::from_le_bytes([ent[64], ent[65]]) as usize;
+        if name_len < 2 || name_len > 64 { continue; }
+        let u16s: Vec<u16> = ent[..name_len - 2]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        if String::from_utf16_lossy(&u16s) == target {
+            let start_sec = u32::from_le_bytes(ent[116..120].try_into().ok()?);
+            let size = u64::from_le_bytes(ent[120..128].try_into().ok()?) as usize;
+            let mut stream = read_chain(start_sec);
+            stream.truncate(size);
+            return Some(stream);
+        }
+    }
+    None
+}
+
+fn esc_html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+fn find_inpage300_block(data: &[u8]) -> Option<(usize, usize)> {
+    let needle = [0xFFu8, 0xFF, 0xFF, 0xFF, 0x0D, 0x00];
+    let mut pos = 0;
+    while pos + needle.len() <= data.len() {
+        let Some(rel) = find(data, pos, &needle) else { return None; };
+        let start = rel + 4;
+        let mut cur = start;
+        let mut arabic = 0usize;
+        while cur + 14 <= data.len() {
+            let u16v = u16::from_le_bytes([data[cur], data[cur + 1]]);
+            if u16v == 0x0002 || u16v == 0x0000 {
+                let rlen = u32::from_le_bytes(data[cur..cur + 4].try_into().unwrap());
+                let tlen = u32::from_le_bytes(data[cur + 4..cur + 8].try_into().unwrap());
+                let ver = u16::from_le_bytes(data[cur + 8..cur + 10].try_into().unwrap());
+                let plen = u32::from_le_bytes(data[cur + 10..cur + 14].try_into().unwrap());
+                if ver == 1 && rlen > 0 && rlen % 2 == 0 && tlen == plen + 6 && plen >= 6 { break; }
+            }
+            if (0x0600..=0x06FF).contains(&u16v) || (0xFB50..=0xFDFF).contains(&u16v) { arabic += 1; }
+            cur += 2;
+        }
+        if arabic >= 3 && cur > start { return Some((start, cur)); }
+        pos = rel + 2;
+    }
+    None
+}
+
+fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32>)> {
+    let owned = read_ole2_stream(raw, "InPage300");
+    let data = owned.as_deref().unwrap_or(raw);
+    let (txt_start, txt_end) = find_inpage300_block(data)?;
+    let text_bytes = &data[txt_start..txt_end];
+    let mut pos = txt_end;
+    let mut consumed = 0usize;
+    let mut paras: Vec<String> = Vec::new();
+    let mut html_paras: Vec<String> = Vec::new();
+    let mut cur_txt = String::new();
+    let mut cur_html = String::new();
+    let mut cur_align: Option<&str> = None;
+    let mut sizes: Vec<f32> = Vec::new();
+    while consumed < text_bytes.len() && pos + 14 <= data.len() {
+        let rlen = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) as usize;
+        let tlen = u32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        let ver = u16::from_le_bytes(data[pos + 8..pos + 10].try_into().unwrap());
+        let plen = u32::from_le_bytes(data[pos + 10..pos + 14].try_into().unwrap()) as usize;
+        if ver != 1 || rlen == 0 || rlen % 2 != 0 || tlen != plen + 6 || plen < 6 { break; }
+        let pay_start = pos + 14;
+        let pay_end = pay_start + plen;
+        if pay_end > data.len() || consumed + rlen > text_bytes.len() { break; }
+        let attrs = &data[pay_start + 6..pay_end];
+        let (mut bold, mut ul) = (false, false);
+        let mut fpt: Option<f32> = None;
+        let mut align: Option<&str> = None;
+        let mut i = 0;
+        while i + 4 <= attrs.len() {
+            let tag = u16::from_le_bytes([attrs[i], attrs[i + 1]]);
+            if (tag == 0x7F00 || tag == 0x7F05 || tag == 0x7F06 || tag == 0x7F21 || tag == 0x7F48 || tag == 0x7F81) && i + 6 <= attrs.len() {
+                if tag == 0x7F00 {
+                    let raw_sz = u32::from_le_bytes(attrs[i + 2..i + 6].try_into().unwrap());
+                    if (2000..=400_000).contains(&raw_sz) {
+                        let pt = (raw_sz as f32) / 2000.0;
+                        fpt = Some(pt);
+                        sizes.push(pt);
+                    }
+                }
+                i += 6;
+            } else {
+                let val = u16::from_le_bytes([attrs[i + 2], attrs[i + 3]]);
+                match tag {
+                    0x7F02 if val >= 600 => bold = true,
+                    0x7F04 if val != 0 => ul = true,
+                    0x7F80 => align = match val { 1 => Some("left"), 2 => Some("center"), 3 => Some("justify"), _ => None },
+                    _ => {}
+                }
+                i += 4;
+            }
+        }
+        if align.is_some() { cur_align = align; }
+        let u16s: Vec<u16> = text_bytes[consumed..consumed + rlen]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        let seg = String::from_utf16_lossy(&u16s);
+        let parts: Vec<&str> = seg.split('\r').collect();
+        for (pi, part) in parts.iter().enumerate() {
+            let is_big_pad = part.trim().is_empty() && part.len() > 20;
+            if is_big_pad && !cur_txt.trim().is_empty() {
+                let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
+                paras.push(std::mem::take(&mut cur_txt));
+                html_paras.push(format!("<div{}>{}</div>", st, std::mem::take(&mut cur_html)));
+                continue;
+            }
+            let cleaned_owned = if is_big_pad { String::new() } else { part.replace('\t', "\u{00A0}\u{00A0}\u{00A0}\u{00A0}") };
+            let cleaned = cleaned_owned.as_str();
+            if !cleaned.is_empty() {
+                cur_txt.push_str(cleaned);
+                let mut e = esc_html(cleaned);
+                if let Some(sz) = fpt { e = format!(r#"<span data-harfsaz-typography="1" style="font-size: {:.0}px">{}</span>"#, sz, e); }
+                if ul { e = format!("<u>{}</u>", e); }
+                if bold { e = format!("<b>{}</b>", e); }
+                cur_html.push_str(&e);
+            }
+            if pi + 1 < parts.len() {
+                if !cur_txt.trim().is_empty() {
+                    let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
+                    paras.push(std::mem::take(&mut cur_txt));
+                    html_paras.push(format!("<div{}>{}</div>", st, std::mem::take(&mut cur_html)));
+                } else {
+                    cur_txt.clear();
+                    cur_html.clear();
+                }
+                cur_align = align;
+            }
+        }
+        consumed += rlen;
+        pos = pay_end;
+    }
+    if !cur_txt.trim().is_empty() {
+        let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
+        paras.push(cur_txt);
+        html_paras.push(format!("<div{}>{}</div>", st, cur_html));
+    }
+    let default_pt = sizes.iter().copied().reduce(f32::min).or(Some(18.0));
+    if paras.is_empty() { None } else { Some((paras, html_paras.join(""), default_pt)) }
+}
+
 /// Extract the text of an InPage file.
 pub fn extract_text(bytes: &[u8]) -> Result<InpageDoc, String> {
     if !is_inpage(bytes) {
         return Err("This is not an InPage document (missing OLE2 container signature).".into());
     }
+    if let Some((paras, html, base_pt)) = extract_inpage300_rich(bytes) {
+        return Ok(InpageDoc {
+            paragraphs: paras,
+            legacy_format: false,
+            html: Some(html),
+            default_font_size: base_pt,
+        });
+    }
     let legacy = extract_legacy(bytes);
     if !legacy.is_empty() {
-        return Ok(InpageDoc { paragraphs: legacy, legacy_format: true });
+        return Ok(InpageDoc { paragraphs: legacy, legacy_format: true, html: None, default_font_size: None });
     }
     let modern = extract_utf16_runs(bytes);
     if modern.is_empty() {
@@ -280,7 +472,7 @@ pub fn extract_text(bytes: &[u8]) -> Result<InpageDoc, String> {
                 .into(),
         );
     }
-    Ok(InpageDoc { paragraphs: modern, legacy_format: false })
+    Ok(InpageDoc { paragraphs: modern, legacy_format: false, html: None, default_font_size: None })
 }
 
 #[cfg(test)]

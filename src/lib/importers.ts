@@ -133,7 +133,7 @@ export async function importInpageDocument(): Promise<boolean> {
   });
   if (!picked || Array.isArray(picked)) return false;
 
-  let result: { paragraphs: string[]; legacy_format: boolean };
+  let result: { paragraphs: string[]; legacy_format: boolean; html?: string; default_font_size?: number };
   try {
     result = await importInpage(picked);
   } catch (e) {
@@ -141,24 +141,23 @@ export async function importInpageDocument(): Promise<boolean> {
     return false;
   }
 
-  const fontSize = 28;
-  const texts = paginate(result.paragraphs, fontSize);
-  const pages: Page[] = texts.map((t) => ({
-    id: nid("page"),
-    width: A4.width,
-    height: A4.height,
-    frames: [pageFrame(t, "ur", "noto-nastaliq", fontSize)],
-  }));
+  const fontSize = result.default_font_size ? Math.round(result.default_font_size) : 18;
+  const pages: Page[] = result.html
+    ? [{
+        id: nid("page"),
+        width: A4.width,
+        height: A4.height,
+        frames: [{ ...pageFrame(result.paragraphs.join("\n"), "ur", "noto-nastaliq", fontSize), html: result.html }],
+      }]
+    : paginate(result.paragraphs, fontSize).map((t) => ({
+        id: nid("page"),
+        width: A4.width,
+        height: A4.height,
+        frames: [pageFrame(t, "ur", "noto-nastaliq", fontSize)],
+      }));
   load(pages, baseName(picked));
 
-  const words = result.paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
-  await message(
-    `Imported ${result.paragraphs.length} paragraphs (${words.toLocaleString()} words) onto ${pages.length} pages.\n\n` +
-      (result.legacy_format
-        ? "Text was recovered from the InPage record format. Fonts, frames and page layout are not stored in a readable form and were not imported — the text has been paginated onto A4 pages."
-        : "This file uses the newer InPage format, which can only be read heuristically; check the text carefully for missing passages."),
-    { title: "InPage import", kind: "info" }
-  );
+
   return true;
 }
 
