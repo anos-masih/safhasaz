@@ -101,12 +101,11 @@ Generated bundles are placed in `src-tauri/target/release/bundle/`.
 
 ## Roadmap
 
-- **Experimental full InPage (`.inp`) import**: Extended parsing for `0x3296` formatting markers (sizes, styles, alignment).
-- **Extended Urdu/Nastaliq Font Support**: Curated open-source (OFL) Urdu/Arabic fonts plus automatic discovery of local system OTF/TTF fonts (`~/.local/share/fonts`, `/usr/share/fonts`).
-- **Table column drag-resize**: Interactive column border dragging.
-- **Undo snapshot refinements**: Finer-grained Undo history across formatting, list, and paste actions.
-
----
+- **Kashida `v2.1` calligraphic polish**: Expand Nastaliq Bezier coverage and curve smoothness on *Beaconhouse Nastaliq* and *Noto Nastaliq Urdu* toward *Gulzar*-grade finishing.
+- **InPage (`.inp`) import parity**: Match custom document tab stops, synthetic Bold on single-weight Nastaliq fonts, and edge-case stream markers.
+- **Local Urdu OCR**: Evaluate integrating [`qalam-urdu-ocr`](https://github.com/HassanNizami/qalam-urdu-ocr) (UTRNet) into the Scan workflow.
+- **AI Assistant direct canvas actions**: Insert, replace selection, and improve Urdu text directly from the BYOK AI panel.
+- **Pure standalone polish & releases**: Remove unused network/local-server toggles, add table column drag-resize, refine Undo history, and automate Windows (`.exe`/`.msi`) builds.
 
 ## Credits
 
