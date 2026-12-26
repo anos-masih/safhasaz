@@ -36,11 +36,6 @@ SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harf
 ---
 
 ## What's New in `v0.2.3`
-- **Engine upgrade (`kashida-bezier v1.0.2`)**: Safer multi-font Kashida with ligature-heavy font guard (`shaper.rs`), protecting `ے`/`ۓ`, `ی`, `ں`, 2-letter words, and `صم`/`ضم`.
-- **InPage `.inp` auto-Kashida (`0x021C`)**: Applies `data-kashida` strictly per paragraph from native InPage `0x021C = 2` tags with clean paragraph-boundary resets.
-- **48px tab-stop grid**: Snaps imported `	` NBSP groups to a standard 0.5-inch grid while keeping live Tab/Backspace predictable.
-
-## What's New in `v0.2.3`
 - **3-tier hybrid Kashida (`kashida-bezier v2.0.0`)**: Works across **all OTF/TTF fonts** (OpenType `jalt`/`swsh`, native `U+0640` tatweel via `raqim-kashida`, and calligraphic Bezier fallback). **For the cleanest, InPage-grade Kashida, choose *Gulzar* (SIL OFL).**
 - **InPage `.inp` auto-Kashida (`0x021C`) & 48px tab-stop grid**: Per-paragraph Kashida import with clean paragraph-boundary resets and standard 0.5-inch tab snapping.
 - **Speed & shortcut fixes**: Cached font capability probing (`CAP_CACHE`), `inFlightShapes` dedup, clean `Kashida: Off` override, and working `Ctrl+A` + `Backspace`.
