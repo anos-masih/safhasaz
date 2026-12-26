@@ -40,6 +40,11 @@ SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harf
 - **InPage `.inp` auto-Kashida (`0x021C`)**: Applies `data-kashida` strictly per paragraph from native InPage `0x021C = 2` tags with clean paragraph-boundary resets.
 - **48px tab-stop grid**: Snaps imported `	` NBSP groups to a standard 0.5-inch grid while keeping live Tab/Backspace predictable.
 
+## What's New in `v0.2.3`
+- **3-tier hybrid Kashida (`kashida-bezier v2.0.0`)**: Works across **all OTF/TTF fonts** (OpenType `jalt`/`swsh`, native `U+0640` tatweel via `raqim-kashida`, and calligraphic Bezier fallback). **For the cleanest, InPage-grade Kashida, choose *Gulzar* (SIL OFL).**
+- **InPage `.inp` auto-Kashida (`0x021C`) & 48px tab-stop grid**: Per-paragraph Kashida import with clean paragraph-boundary resets and standard 0.5-inch tab snapping.
+- **Speed & shortcut fixes**: Cached font capability probing (`CAP_CACHE`), `inFlightShapes` dedup, clean `Kashida: Off` override, and working `Ctrl+A` + `Backspace`.
+
 ## What's New in `v0.2.2`
 
 - **Fixed disappearing Line 1 on `Enter`**: `parseEditorDom` now normalizes bare direct text/inline siblings into `<div>` blocks while preserving live caret selection, eliminating the WebKitGTK bug where line 1 vanished after pressing `Enter`.

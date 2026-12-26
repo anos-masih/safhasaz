@@ -18,6 +18,21 @@ All notable changes to **SafhaSaz (صفحہ ساز)** are documented in this fil
 
 ---
 
+## [v0.2.3] — 2026-12-27
+
+### Added
+- **Upgraded to `kashida-bezier v2.0.0`** (`Cargo.toml`, `shaper.rs`): Full 3-tier hybrid Kashida engine — OpenType `jalt`/`swsh` alternates (*Gulzar*), native `U+0640` tatweel via `raqim-kashida` (*Amiri*, *Mirza*, *Noto Naskh Arabic*), and calligraphic Bezier fallback (*Beaconhouse Nastaliq*, *Noto Nastaliq Urdu*, *Mehr Nastaliq Web*, *Jameel Noori Nastaleeq Regular*) with built-in BiDi safety.
+- **InPage `0x021C` per-paragraph auto-Kashida** (`inpage.rs`, `sanitize.ts`, `CanvasRichEditor.tsx`): Applies `data-kashida="0.45"` strictly to marked `.inp` paragraphs/headings while keeping body text clean.
+- **48px tab-stop grid** (`CanvasRichEditor.tsx`): Snaps imported `4 x U+00A0` tab groups to a standard 0.5-inch grid without shifting caret/selection indices.
+
+### Fixed
+- **Performance & stability** (`shaper.rs`, `CanvasRichEditor.tsx`): Added `CAP_CACHE` (`OnceLock<Mutex<HashMap>>`) for one-time font capability probing and `inFlightShapes` deduplication to prevent duplicate backend shaping calls.
+- **`Kashida: Off` stale attribute override** (`CanvasRichEditor.tsx`): Clears `inFlightShapes` and stale `data-kashida` attributes when toggling Kashida from the toolbar.
+- **`Ctrl+A` + `Backspace` full clear** (`CanvasRichEditor.tsx`): Added `!allPagesSelectedGlobal` guard to the tab-NBSP Backspace block and immediate DOM reset inside `clearAllDocumentPages()`.
+- **InPage `cur_kashida` carryover & overwrite** (`inpage.rs`): Preserves heading `0x021C` across continuation runs and resets cleanly at paragraph breaks.
+
+---
+
 ## [v0.2.2] — 2026-12-24
 
 ### Fixed

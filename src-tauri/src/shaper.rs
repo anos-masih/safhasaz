@@ -289,38 +289,36 @@ pub fn shape_with_font_bytes_opts(
     }
 
     if let Some(strength) = kashida_strength {
-        if strength > 0.0 {
-            let mut kb_glyphs: Vec<kashida_bezier::GlyphPath> = glyphs
-                .iter()
-                .map(|g| kashida_bezier::GlyphPath {
-                    path_d: g.path_d.clone(),
-                    x_offset: g.x_offset,
-                    y_offset: g.y_offset,
-                    x_advance: g.x_advance,
-                    y_advance: g.y_advance,
-                    cluster: g.cluster,
-                    units_per_em: g.units_per_em as u16,
-                    ascender: g.ascender as i16,
-                    descender: g.descender as i16,
-                })
-                .collect();
-            let base_chars = text.chars().filter(|&c| {
-                !kashida_bezier::kashida::is_word_break(c)
-                    && !kashida_bezier::kashida::is_transparent_mark(c)
-            }).count();
-            let base_glyphs = glyphs.iter().filter(|g| g.x_advance > 0).count();
-            let is_ligature_heavy = base_chars >= 4 && base_glyphs * 10 < base_chars * 7;
-            if !is_ligature_heavy {
-                let _ = kashida_bezier::apply_vector_kashida(
-                    &face, &mut kb_glyphs, infos, text, strength
-                );
-            }
-            for (g, kb) in glyphs.iter_mut().zip(kb_glyphs.into_iter()) {
-                g.path_d = kb.path_d;
-                g.x_offset = kb.x_offset;
-                g.y_offset = kb.y_offset;
-                g.x_advance = kb.x_advance;
-                g.y_advance = kb.y_advance;
+        if strength > 0.0 && !text.trim().is_empty() {
+            let nat_w: i32 = glyphs.iter().map(|g| g.x_advance).sum();
+            let target_units = (nat_w as f32 * (1.0 + strength * 0.25)).round() as i32;
+            static CAP_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<(i32, u16, usize), kashida_bezier::FontKashidaCapability>>> = std::sync::OnceLock::new();
+            let cap_key = (face.units_per_em(), face.number_of_glyphs(), face.raw_face().data.len());
+            let cap = {
+                let mut m = CAP_CACHE.get_or_init(Default::default).lock().unwrap();
+                m.entry(cap_key)
+                    .or_insert_with(|| kashida_bezier::probe_font_capability(&face))
+                    .clone()
+            };
+            let mut opts = kashida_bezier::JustifyOptions::default();
+            opts.allow_space_fallback = false;
+            let res = kashida_bezier::justify_line_with_face(&face, text, target_units, &cap, &opts);
+            if res.strategy.is_kashida() {
+                glyphs = res
+                    .glyphs
+                    .into_iter()
+                    .map(|kb| GlyphPath {
+                        path_d: kb.path_d,
+                        x_offset: kb.x_offset,
+                        y_offset: kb.y_offset,
+                        x_advance: kb.x_advance,
+                        y_advance: kb.y_advance,
+                        cluster: kb.cluster,
+                        units_per_em: kb.units_per_em as _,
+                        ascender: kb.ascender as _,
+                        descender: kb.descender as _,
+                    })
+                    .collect();
             }
         }
     }

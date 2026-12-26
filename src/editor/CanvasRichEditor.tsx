@@ -954,6 +954,21 @@ function clearAllDocumentPages() {
         selectedFrameId: firstFrame.id,
     }));
     setAllPagesSelected(false);
+    // Also clear live contentEditable DOM immediately and reset caret to line 1
+    window.requestAnimationFrame(() => {
+        const host = document.querySelector(".text-frame-edit") as HTMLElement | null;
+        if (host) {
+            host.innerHTML = "<div><br></div>";
+            host.scrollTop = 0;
+            const range = document.createRange();
+            const firstDiv = host.firstElementChild ?? host;
+            range.setStart(firstDiv, 0);
+            range.collapse(true);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+        }
+    });
 }
 
 // Bounded LRU caches for InPage-smooth typing, formatting, and cursor blink
@@ -989,27 +1004,22 @@ function getParaKashida(p: DomParagraph): number {
     }
     return globalKashidaStrength;
 }
+const inFlightShapes = new Map<string, Promise<GlyphPath[]>>();
 function getCachedShape(text: string, dir: Dir, fontKey: string, kashidaStrength = globalKashidaStrength): Promise<GlyphPath[]> {
     const key = `${fontKey}\0${dir}\0${kashidaStrength}\0${text}`;
     const hit = shapeCache.get(key);
-    if (hit) {
-        shapeCache.delete(key);
-        shapeCache.set(key, hit);
-        return Promise.resolve(hit);
-    }
-    return invoke<GlyphPath[]>("get_shaped_glyph_paths", {
-        text,
-        dir,
-        fontKey,
-        kashidaStrength: kashidaStrength > 0 ? kashidaStrength : null,
+    if (hit) { shapeCache.delete(key); shapeCache.set(key, hit); return Promise.resolve(hit); }
+    const pend = inFlightShapes.get(key);
+    if (pend) return pend;
+    const req = invoke<GlyphPath[]>("get_shaped_glyph_paths", {
+        text, dir, fontKey, kashidaStrength: kashidaStrength > 0 ? kashidaStrength : null,
     }).then((res) => {
-        if (shapeCache.size >= MAX_SHAPE_CACHE) {
-            const first = shapeCache.keys().next().value;
-            if (first !== undefined) shapeCache.delete(first);
-        }
-        shapeCache.set(key, res);
-        return res;
-    });
+        inFlightShapes.delete(key);
+        if (shapeCache.size >= MAX_SHAPE_CACHE) { const f = shapeCache.keys().next().value; if (f !== undefined) shapeCache.delete(f); }
+        shapeCache.set(key, res); return res;
+    }).catch((e) => { inFlightShapes.delete(key); throw e; });
+    inFlightShapes.set(key, req);
+    return req;
 }
 
 const MAX_PATH_CACHE = 4000;
@@ -1537,7 +1547,7 @@ export function CanvasRichEditor({
                 return;
             }
             // Backspace symmetry: delete a full tab group (4 NBSPs) at once
-            if (e.key === "Backspace" && !e.shiftKey && !isMod) {
+            if (e.key === "Backspace" && !allPagesSelectedGlobal && !e.shiftKey && !isMod) {
                 const sel = window.getSelection();
                 if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
                     const r = sel.getRangeAt(0);
@@ -1918,7 +1928,9 @@ export function CanvasRichEditor({
             globalKashidaStrength = Math.max(0, Math.min(1, val));
             try { localStorage.setItem("safhasaz.kashidaStrength", String(globalKashidaStrength)); } catch {}
             shapeCache.clear();
+            if (typeof inFlightShapes !== "undefined") inFlightShapes.clear();
             path2DCache.clear();
+            document.querySelectorAll(".text-frame-edit [data-kashida]").forEach((el) => el.removeAttribute("data-kashida"));
             showKashidaToast(val === 0 ? "Kashida: Off" : val < 0.6 ? "Kashida: Medium" : "Kashida: High");
             setDomVersion((v) => v + 1);
             emit();
