@@ -359,6 +359,7 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
     let mut cur_txt = String::new();
     let mut cur_html = String::new();
     let mut cur_align: Option<&str> = None;
+    let mut cur_kashida = false;
     let mut sizes: Vec<f32> = Vec::new();
     while consumed < text_bytes.len() && pos + 14 <= data.len() {
         let rlen = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) as usize;
@@ -373,6 +374,7 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
         let (mut bold, mut ul) = (false, false);
         let mut fpt: Option<f32> = None;
         let mut align: Option<&str> = None;
+        let mut kashida = false;
         let mut i = 0;
         while i + 4 <= attrs.len() {
             let tag = u16::from_le_bytes([attrs[i], attrs[i + 1]]);
@@ -392,12 +394,14 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
                     0x7F02 if val >= 600 => bold = true,
                     0x7F04 if val != 0 => ul = true,
                     0x7F80 => align = match val { 1 => Some("left"), 2 => Some("center"), 3 => Some("justify"), _ => None },
+                    0x021C if val == 2 => kashida = true,
                     _ => {}
                 }
                 i += 4;
             }
         }
         if align.is_some() { cur_align = align; }
+        if kashida { cur_kashida = true; }
         let u16s: Vec<u16> = text_bytes[consumed..consumed + rlen]
             .chunks_exact(2)
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
@@ -409,7 +413,9 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
             if is_big_pad && !cur_txt.trim().is_empty() {
                 let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
                 paras.push(std::mem::take(&mut cur_txt));
-                html_paras.push(format!("<div{}>{}</div>", st, std::mem::take(&mut cur_html)));
+                let kd = if cur_kashida { r#" data-kashida="0.45""# } else { r#" data-kashida="0""# };
+                html_paras.push(format!("<div{}{}>{}</div>", st, kd, std::mem::take(&mut cur_html)));
+                cur_kashida = false;
                 continue;
             }
             let cleaned_owned = if is_big_pad { String::new() } else { part.replace('\t', "\u{00A0}\u{00A0}\u{00A0}\u{00A0}") };
@@ -426,12 +432,14 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
                 if !cur_txt.trim().is_empty() {
                     let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
                     paras.push(std::mem::take(&mut cur_txt));
-                    html_paras.push(format!("<div{}>{}</div>", st, std::mem::take(&mut cur_html)));
+                    let kd = if cur_kashida { r#" data-kashida="0.45""# } else { r#" data-kashida="0""# };
+                html_paras.push(format!("<div{}{}>{}</div>", st, kd, std::mem::take(&mut cur_html)));
                 } else {
                     cur_txt.clear();
                     cur_html.clear();
                 }
                 cur_align = align;
+                cur_kashida = false;
             }
         }
         consumed += rlen;
@@ -440,7 +448,8 @@ fn extract_inpage300_rich(raw: &[u8]) -> Option<(Vec<String>, String, Option<f32
     if !cur_txt.trim().is_empty() {
         let st = cur_align.map(|a| format!(r#" style="text-align: {}""#, a)).unwrap_or_default();
         paras.push(cur_txt);
-        html_paras.push(format!("<div{}>{}</div>", st, cur_html));
+        let kd = if cur_kashida { r#" data-kashida="0.45""# } else { r#" data-kashida="0""# };
+        html_paras.push(format!("<div{}{}>{}</div>", st, kd, cur_html));
     }
     let default_pt = sizes.iter().copied().reduce(f32::min).or(Some(18.0));
     if paras.is_empty() { None } else { Some((paras, html_paras.join(""), default_pt)) }

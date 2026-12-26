@@ -2,6 +2,22 @@
 
 All notable changes to **SafhaSaz (صفحہ ساز)** are documented in this file.
 
+## [v0.2.3] — 2026-12-26
+
+### Added
+- **InPage `0x021C` per-paragraph auto-Kashida** (`inpage.rs`, `sanitize.ts`, `CanvasRichEditor.tsx`): Detects InPage's native `0x021C = 2` Kashida tag during `.inp` import and applies `data-kashida="0.45"` only to marked paragraphs/headings while keeping body text clean (`data-kashida="0"`).
+- **48px tab-stop grid** (`CanvasRichEditor.tsx`): Groups consecutive imported tab-NBSP glyphs (`4 x U+00A0`) and snaps them cleanly to a standard 48px (0.5 in) tab-stop grid without shifting caret/selection indices.
+- **Ligature-heavy font guard** (`shaper.rs`): Added `is_ligature_heavy` detection so dense ligature fonts (such as *Jameel Noori Nastaleeq Regular*) skip contour stretching instead of dropping whole-word ligatures.
+
+### Changed
+- **Upgraded `kashida-bezier` to `v1.0.2`** (`Cargo.toml`, `Cargo.lock`): Excludes final/isolated Choti Yeh (`ی`), Bari Yeh (`ے`/`ۓ`), Noon Ghunna (`ں`), 2-letter words, and `ص`/`ض` + `م` pairs for clean multi-font joins across *Noto Nastaliq Urdu* and *Gulzar*.
+- **Double-justification guard** (`CanvasRichEditor.tsx`): Uses per-paragraph `getParaKashida(para)` so space-justification fallback does not fight active Kashida lines.
+
+### Fixed
+- **InPage `cur_kashida` carryover & overwrite bug** (`inpage.rs`): Fixed continuation runs resetting `cur_kashida` to `false` inside the same paragraph and added `cur_kashida = false` resets on paragraph flushes (`is_big_pad` and `\r`).
+
+---
+
 ## [v0.2.2] — 2026-12-24
 
 ### Fixed

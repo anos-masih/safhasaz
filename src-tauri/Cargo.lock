@@ -1640,8 +1640,8 @@ dependencies = [
 
 [[package]]
 name = "kashida-bezier"
-version = "0.5.2"
-source = "git+https://github.com/anos-masih/kashida-bezier?tag=v0.5.2#460753719ef67610de84ad2e3492f4994da6e228"
+version = "1.0.2"
+source = "git+https://github.com/anos-masih/kashida-bezier?tag=v1.0.2#85942ad1e5ffc0393e4b1a9a685c3ec0f3e6e219"
 dependencies = [
  "rustybuzz",
  "ttf-parser",

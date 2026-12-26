@@ -22,7 +22,7 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 kashida-rs = "0.2.0"
-kashida-bezier = { git = "https://github.com/anos-masih/kashida-bezier", tag = "v0.5.2" }
+kashida-bezier = { git = "https://github.com/anos-masih/kashida-bezier", tag = "v1.0.2" }
 
 # Nastaliq shaping — rustybuzz is a pure-Rust port of HarfBuzz (no C toolchain needed).
 # It includes the same Nastaliq/Arabic complex-shaping logic HarfBuzz uses.

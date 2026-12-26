@@ -13,7 +13,7 @@ SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harf
 ## Key Features
 
 ### Urdu & Nastaliq Typography
-- **Real-time Kashida-e-Seen (`kashida-bezier v0.5.2`)**: Dedicated **Kashida: Off / Medium / High** selector right in the Paragraph Bar with instant canvas re-shaping. Stretches initial and medial `س` / `ش` (e.g., *شکر*, *شفقت*, *پرستار*, *پرستش*, *سچائی*) while keeping final Bari Yeh (`ے` / `ۓ`) words intact (e.g., *ہے*, *کے*, *لیے*, *پیسے*, *کرتے*).
+- **Real-time Kashida-e-Seen (`kashida-bezier v1.0.2`)**: Dedicated **Kashida: Off / Medium / High** selector right in the Paragraph Bar with instant canvas re-shaping. Stretches initial and medial `س` / `ش` (e.g., *شکر*, *شفقت*, *پرستار*, *پرستش*, *سچائی*) while keeping final Bari Yeh (`ے` / `ۓ`) words intact (e.g., *ہے*, *کے*, *لیے*, *پیسے*, *کرتے*).
 - **Live Canvas Rich Editor**: High-DPI canvas rendering with aligned **Write** and **Print preview** modes.
 - **Full Typography Controls**: Font selector (`Noto Nastaliq Urdu` default), live **Size (`−` / `+`)**, **Bold / Italic / Underline**, **Text Color**, **Alignment**, **RTL / LTR** direction, **Line height**, **Word spacing**, and **Symbols**.
 - **Urdu Phonetic & `pk` Keyboard Support**: Shortcuts resolve via physical `e.code` alongside `e.key` so `Ctrl+Z`, `Ctrl+Y`, `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K`, `Ctrl+A`, and `Alt+I` work seamlessly on both US and Pakistani Urdu (`pk`) keyboard layouts.
@@ -34,6 +34,11 @@ SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harf
 - **Export / Print**: Built-in print preview and export workflow.
 
 ---
+
+## What's New in `v0.2.3`
+- **Engine upgrade (`kashida-bezier v1.0.2`)**: Safer multi-font Kashida with ligature-heavy font guard (`shaper.rs`), protecting `ے`/`ۓ`, `ی`, `ں`, 2-letter words, and `صم`/`ضم`.
+- **InPage `.inp` auto-Kashida (`0x021C`)**: Applies `data-kashida` strictly per paragraph from native InPage `0x021C = 2` tags with clean paragraph-boundary resets.
+- **48px tab-stop grid**: Snaps imported `	` NBSP groups to a standard 0.5-inch grid while keeping live Tab/Backspace predictable.
 
 ## What's New in `v0.2.2`
 

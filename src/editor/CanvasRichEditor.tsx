@@ -73,6 +73,7 @@ interface PositionedGlyph extends GlyphPath {
     advancePx: number;
     scale: number;
     isSpace: boolean;
+    isTabNbsp?: boolean;
     runDir: Dir;
     style: CharStyle;
 }
@@ -693,6 +694,7 @@ function wrapParagraphRuns(
                 scale: glyphScale,
                 advancePx: Math.max(isSpaceGlyph ? 1 : 0, g.x_advance * glyphScale + wordGapPx),
                 isSpace: isSpaceGlyph,
+                isTabNbsp,
                 runDir: run.dir,
                 style,
             };
@@ -734,8 +736,32 @@ function wrapParagraphRuns(
     const wrappedLogicalLines: Chunk[][] = [[]];
     let currentLineWidth = 0;
 
-    for (const chunk of logicalChunks) {
+    const TAB_STOP_PX = 48;
+    const isNbsp = (c: Chunk | undefined) =>
+        !!c && c.isSpace && c.glyphs.length === 1 && !!c.glyphs[0].isTabNbsp;
+
+    for (let ci = 0; ci < logicalChunks.length; ci++) {
         const line = wrappedLogicalLines[wrappedLogicalLines.length - 1];
+        if (
+            isNbsp(logicalChunks[ci]) &&
+            isNbsp(logicalChunks[ci + 1]) &&
+            isNbsp(logicalChunks[ci + 2]) &&
+            isNbsp(logicalChunks[ci + 3])
+        ) {
+            const nextStop = Math.ceil((currentLineWidth + 1) / TAB_STOP_PX) * TAB_STOP_PX;
+            const tabAdv = Math.max(8, nextStop - currentLineWidth);
+            for (let k = 0; k < 4; k++) {
+                const c = logicalChunks[ci + k];
+                const adv = k === 0 ? tabAdv : 0;
+                c.widthPx = adv;
+                c.glyphs[0].advancePx = adv;
+                line.push(c);
+            }
+            currentLineWidth += tabAdv;
+            ci += 3;
+            continue;
+        }
+        const chunk = logicalChunks[ci];
         if (
             line.length > 0 &&
             !chunk.isSpace &&
@@ -774,7 +800,7 @@ function wrapParagraphRuns(
         let totalWidthPx = visualLineChunks.reduce((sum, c) => sum + c.widthPx, 0);
 
         // Word-spacing justify fallback when Kashida isn't applied
-        if (para.align === "justify" && !isLastLine && totalWidthPx < effMaxWidth) {
+        if (para.align === "justify" && !isLastLine && totalWidthPx < effMaxWidth && getParaKashida(para) === 0) {
             const spaceGlyphs = glyphs.filter((g) => g.isSpace && g.path_d.length === 0 && g.advancePx > 0);
             if (spaceGlyphs.length > 0) {
                 const extraPerSpace = (effMaxWidth - totalWidthPx) / spaceGlyphs.length;
@@ -955,8 +981,16 @@ function showKashidaToast(msg: string) {
 
 const MAX_SHAPE_CACHE = 600;
 const shapeCache = new Map<string, GlyphPath[]>();
-function getCachedShape(text: string, dir: Dir, fontKey: string): Promise<GlyphPath[]> {
-    const key = `${fontKey}\0${dir}\0${globalKashidaStrength}\0${text}`;
+function getParaKashida(p: DomParagraph): number {
+    const raw = p.blockEl?.getAttribute("data-kashida");
+    if (raw !== null && raw !== undefined && raw !== "") {
+        const v = Number(raw);
+        if (Number.isFinite(v) && v >= 0 && v <= 1) return v;
+    }
+    return globalKashidaStrength;
+}
+function getCachedShape(text: string, dir: Dir, fontKey: string, kashidaStrength = globalKashidaStrength): Promise<GlyphPath[]> {
+    const key = `${fontKey}\0${dir}\0${kashidaStrength}\0${text}`;
     const hit = shapeCache.get(key);
     if (hit) {
         shapeCache.delete(key);
@@ -967,7 +1001,7 @@ function getCachedShape(text: string, dir: Dir, fontKey: string): Promise<GlyphP
         text,
         dir,
         fontKey,
-        kashidaStrength: globalKashidaStrength > 0 ? globalKashidaStrength : null,
+        kashidaStrength: kashidaStrength > 0 ? kashidaStrength : null,
     }).then((res) => {
         if (shapeCache.size >= MAX_SHAPE_CACHE) {
             const first = shapeCache.keys().next().value;
@@ -1347,7 +1381,7 @@ export function CanvasRichEditor({
             Promise.all(
                 p.runs.map((run) =>
                 run.text.length > 0
-                ? getCachedShape(run.text, run.dir, run.fontKey)
+                ? getCachedShape(run.text, run.dir, run.fontKey, getParaKashida(p))
                 : Promise.resolve([])
                 )
             )

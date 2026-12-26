@@ -304,9 +304,17 @@ pub fn shape_with_font_bytes_opts(
                     descender: g.descender as i16,
                 })
                 .collect();
-            let _ = kashida_bezier::apply_vector_kashida(
-                &face, &mut kb_glyphs, infos, text, strength
-            );
+            let base_chars = text.chars().filter(|&c| {
+                !kashida_bezier::kashida::is_word_break(c)
+                    && !kashida_bezier::kashida::is_transparent_mark(c)
+            }).count();
+            let base_glyphs = glyphs.iter().filter(|g| g.x_advance > 0).count();
+            let is_ligature_heavy = base_chars >= 4 && base_glyphs * 10 < base_chars * 7;
+            if !is_ligature_heavy {
+                let _ = kashida_bezier::apply_vector_kashida(
+                    &face, &mut kb_glyphs, infos, text, strength
+                );
+            }
             for (g, kb) in glyphs.iter_mut().zip(kb_glyphs.into_iter()) {
                 g.path_d = kb.path_d;
                 g.x_offset = kb.x_offset;
