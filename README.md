@@ -13,7 +13,7 @@ SafhaSaz is a standalone Linux fork of [HarfSaz](https://github.com/HarfSaz/harf
 ## Key Features
 
 ### Urdu & Nastaliq Typography
-- **Real-time Kashida-e-Seen (`kashida-bezier v1.0.2`)**: Dedicated **Kashida: Off / Medium / High** selector right in the Paragraph Bar with instant canvas re-shaping. Stretches initial and medial `س` / `ش` (e.g., *شکر*, *شفقت*, *پرستار*, *پرستش*, *سچائی*) while keeping final Bari Yeh (`ے` / `ۓ`) words intact (e.g., *ہے*, *کے*, *لیے*, *پیسے*, *کرتے*).
+- **3-Tier Hybrid Kashida (`kashida-bezier v2.0.0`)**: Dedicated **Kashida: Off / Medium / High** selector right in the Paragraph Bar with instant canvas re-shaping. Stretches initial and medial `س` / `ش` (e.g., *شکر*, *شفقت*, *پرستار*, *پرستش*, *سچائی*) across **all OTF/TTF fonts** (`jalt`/`swsh`, native `U+0640` tatweel via `raqim-kashida`, and calligraphic Bezier fallback; **choose *Gulzar* for the cleanest InPage-grade Kashida**) while keeping final Bari Yeh (`ے` / `ۓ`) words intact (e.g., *ہے*, *کے*, *لیے*, *پیسے*, *کرتے*).
 - **Live Canvas Rich Editor**: High-DPI canvas rendering with aligned **Write** and **Print preview** modes.
 - **Full Typography Controls**: Font selector (`Noto Nastaliq Urdu` default), live **Size (`−` / `+`)**, **Bold / Italic / Underline**, **Text Color**, **Alignment**, **RTL / LTR** direction, **Line height**, **Word spacing**, and **Symbols**.
 - **Urdu Phonetic & `pk` Keyboard Support**: Shortcuts resolve via physical `e.code` alongside `e.key` so `Ctrl+Z`, `Ctrl+Y`, `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K`, `Ctrl+A`, and `Alt+I` work seamlessly on both US and Pakistani Urdu (`pk`) keyboard layouts.
