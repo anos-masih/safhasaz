@@ -292,3 +292,10 @@ export function importInpage(path: string): Promise<InpageDoc> {
   ensureTauri("InPage import");
   return invoke<InpageDoc>("import_inpage", { path });
 }
+
+export interface OverlayRun { glyphs: { id: number; x: number; y: number }[]; advance: number; missing: boolean; }
+export interface OverlayShape { units_per_em: number; runs: OverlayRun[]; outlines: Record<string, string>; }
+export function shapeOverlay(fontKey: string, fontBytes: Uint8Array | null, lang: string, runs: { text: string; rtl: boolean }[]): Promise<OverlayShape> {
+  ensureTauri("Shaping");
+  return invoke<OverlayShape>("shape_overlay", { fontKey, fontBytes: fontBytes ? Array.from(fontBytes) : null, lang, runs });
+}

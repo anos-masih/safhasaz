@@ -186,7 +186,8 @@ body.harfsaz-exporting .text-frame.selected {
   border: 1px dashed rgba(154, 107, 63, 0.25);
 }
 .text-frame-edit {
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   font-family: var(--nastaliq);
   line-height: 1.7;            /* generous, but not so loose it floats the first line */
   color: var(--ink);
@@ -486,3 +487,12 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
 .recent-page {
   color: var(--ink-soft) !important;
 }
+
+.text-frame-edit.shaped-text { -webkit-text-fill-color: transparent; }
+.text-frame-edit.shaped-text li::marker { -webkit-text-fill-color: currentcolor; }
+.shaped-text-layer { position: absolute; pointer-events: none; }
+
+
+
+
+.text-frame-edit, .text-frame-edit u { text-decoration-skip-ink: none !important; }

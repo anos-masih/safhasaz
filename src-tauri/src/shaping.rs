@@ -10,7 +10,8 @@
 //! positioning the canvas can draw precisely. This keeps typesetting fidelity in
 //! Rust where we control it, instead of relying on the browser's line breaker.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// One positioned glyph, ready for the renderer to place on a page.
 #[derive(Serialize, Clone, Debug)]
@@ -718,4 +719,159 @@ mod tests {
         assert_eq!(stripped, line, "justification altered the underlying text");
     }
 
+}
+
+// ── Edit-mode glyph overlay ─────────────────────────────────────────────────
+//
+// Some webviews shape Arabic script correctly but then paint it wrong. WebKitGTK
+// since 2.46 (the Skia port; WebKit bug 255972) keeps one baseline for a whole
+// run and drops every glyph's vertical offset, so Nastaliq loses its cascade and
+// marks land in the wrong place. Advances and line breaks are still right.
+//
+// The editor therefore keeps the webview's own layout, caret and selection, and
+// asks for the glyphs of each run to paint over it. Everything here is in font
+// units with the origin at the run's left edge on the baseline, so the frontend
+// can cache a run once and reuse it at any size or zoom.
+
+/// One run of text to shape, in a single direction.
+#[derive(Deserialize, Clone, Debug)]
+pub struct OverlayRequest {
+    pub text: String,
+    pub rtl: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct OverlayGlyph {
+    pub id: u16,
+    /// Position of the glyph origin from the run's left edge, y up.
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct OverlayRun {
+    pub glyphs: Vec<OverlayGlyph>,
+    pub advance: f32,
+    /// The font has no glyph for part of the run; the webview fell back to
+    /// another font for it, so the caller must let the webview paint it.
+    pub missing: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct OverlayShape {
+    pub units_per_em: f32,
+    /// One entry per request, in order.
+    pub runs: Vec<OverlayRun>,
+    /// Outlines of every glyph used above: SVG path data in font units, y down.
+    pub outlines: BTreeMap<u16, String>,
+}
+
+pub fn shape_overlay_runs(
+    font_bytes: &[u8],
+    lang: &str,
+    requests: &[OverlayRequest],
+) -> Result<OverlayShape, String> {
+    let face = rustybuzz::Face::from_slice(font_bytes, 0)
+        .ok_or_else(|| "Failed to parse font (not a valid ttf/otf)".to_string())?;
+    let units_per_em = face.units_per_em() as f32;
+    if units_per_em <= 0.0 {
+        return Err("Font reported invalid units-per-em".into());
+    }
+    let language: Option<rustybuzz::Language> = lang.parse().ok();
+
+    let mut runs = Vec::with_capacity(requests.len());
+    let mut outlines = BTreeMap::new();
+    for request in requests {
+        let mut buffer = rustybuzz::UnicodeBuffer::new();
+        buffer.push_str(&request.text);
+        // Script comes from the text; direction is the caller's, because the
+        // webview has already resolved bidi and placed this run.
+        buffer.guess_segment_properties();
+        buffer.set_direction(if request.rtl {
+            rustybuzz::Direction::RightToLeft
+        } else {
+            rustybuzz::Direction::LeftToRight
+        });
+        // Urdu, Sindhi and Persian pick different digit and letter forms (locl).
+        if let Some(language) = language.clone() {
+            buffer.set_language(language);
+        }
+        let shaped = rustybuzz::shape(&face, &[], buffer);
+
+        let mut glyphs = Vec::with_capacity(shaped.len());
+        let mut cursor = 0.0_f32;
+        let mut missing = false;
+        for (info, pos) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+            let id = info.glyph_id as u16;
+            missing |= id == 0;
+            glyphs.push(OverlayGlyph {
+                id,
+                x: cursor + pos.x_offset as f32,
+                y: pos.y_offset as f32,
+            });
+            cursor += pos.x_advance as f32;
+            if !outlines.contains_key(&id) {
+                let mut builder = SvgOutline { path: String::new(), scale: 1.0, ox: 0.0, oy: 0.0 };
+                let _ = face.outline_glyph(ttf_parser::GlyphId(id), &mut builder);
+                outlines.insert(id, builder.path);
+            }
+        }
+        runs.push(OverlayRun { glyphs, advance: cursor, missing });
+    }
+    Ok(OverlayShape { units_per_em, runs, outlines })
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+
+    fn nastaliq() -> Vec<u8> {
+        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../public/fonts/NotoNastaliqUrdu-Regular.ttf"))
+            .expect("bundled Noto Nastaliq Urdu")
+    }
+
+    fn shape(text: &str, rtl: bool) -> OverlayShape {
+        shape_overlay_runs(&nastaliq(), "ur", &[OverlayRequest { text: text.into(), rtl }]).unwrap()
+    }
+
+    #[test]
+    fn nastaliq_word_keeps_its_vertical_cascade() {
+        // The whole point of the overlay: these offsets are what the broken
+        // webview throws away. A joined word must not sit on one baseline.
+        let run = &shape("نستعلیق", true).runs[0];
+        assert!(!run.missing);
+        let highest = run.glyphs.iter().map(|g| g.y).fold(f32::MIN, f32::max);
+        let lowest = run.glyphs.iter().map(|g| g.y).fold(f32::MAX, f32::min);
+        assert!(highest - lowest > 300.0, "cascade span was {}", highest - lowest);
+    }
+
+    #[test]
+    fn positions_run_left_to_right_and_end_at_the_advance() {
+        let run = &shape("تحریر", true).runs[0];
+        assert!(run.advance > 0.0);
+        assert!(run.glyphs.iter().all(|g| g.x > -run.advance && g.x < run.advance * 2.0));
+        assert!(run.glyphs.first().unwrap().x < run.glyphs.last().unwrap().x);
+    }
+
+    #[test]
+    fn digits_keep_logical_order_when_shaped_left_to_right() {
+        let shaped = shape("۱۲۳", false);
+        let run = &shaped.runs[0];
+        assert_eq!(run.glyphs.len(), 3);
+        assert!(run.glyphs[0].x < run.glyphs[1].x && run.glyphs[1].x < run.glyphs[2].x);
+    }
+
+    #[test]
+    fn text_the_font_cannot_draw_is_reported_missing() {
+        assert!(shape("漢字", false).runs[0].missing);
+    }
+
+    #[test]
+    fn every_used_glyph_has_an_outline_entry() {
+        let shaped = shape("اردو نستعلیق", true);
+        for glyph in &shaped.runs[0].glyphs {
+            assert!(shaped.outlines.contains_key(&glyph.id));
+        }
+        assert!(shaped.outlines.values().any(|path| path.starts_with('M')));
+    }
 }
