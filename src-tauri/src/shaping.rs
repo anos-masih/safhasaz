@@ -738,6 +738,9 @@ mod tests {
 pub struct OverlayRequest {
     pub text: String,
     pub rtl: bool,
+    /// Optional Kashida elongation strength (0.0 = off, >0.0 = kashida-bezier v2.3.0).
+    #[serde(default)]
+    pub kashida: f32,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -749,12 +752,22 @@ pub struct OverlayGlyph {
 }
 
 #[derive(Serialize, Clone, Debug)]
+pub struct OverlayPath {
+    pub path_d: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Serialize, Clone, Debug)]
 pub struct OverlayRun {
     pub glyphs: Vec<OverlayGlyph>,
     pub advance: f32,
     /// The font has no glyph for part of the run; the webview fell back to
     /// another font for it, so the caller must let the webview paint it.
     pub missing: bool,
+    /// Optional synthesized Bezier glyph paths from kashida-bezier (used when kashida > 0.0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_paths: Vec<OverlayPath>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -782,6 +795,54 @@ pub fn shape_overlay_runs(
     let mut runs = Vec::with_capacity(requests.len());
     let mut outlines = BTreeMap::new();
     for request in requests {
+        if request.rtl && request.kashida > 0.0 && !request.text.trim().is_empty() {
+            static CAP_CACHE: std::sync::OnceLock<
+                std::sync::Mutex<std::collections::HashMap<(i32, u16, usize), kashida_bezier::FontKashidaCapability>>,
+            > = std::sync::OnceLock::new();
+            let cap_key = (face.units_per_em(), face.number_of_glyphs(), face.raw_face().data.len());
+            let cap = {
+                let mut m = CAP_CACHE.get_or_init(Default::default).lock().unwrap();
+                m.entry(cap_key)
+                    .or_insert_with(|| kashida_bezier::probe_font_capability(&face))
+                    .clone()
+            };
+            // Measure natural advance first so we know how wide to stretch
+            let mut mbuf = rustybuzz::UnicodeBuffer::new();
+            mbuf.push_str(&request.text);
+            mbuf.guess_segment_properties();
+            mbuf.set_direction(rustybuzz::Direction::RightToLeft);
+            if let Some(language) = language.clone() {
+                mbuf.set_language(language);
+            }
+            let mshaped = rustybuzz::shape(&face, &[], mbuf);
+            let nat_w: i32 = mshaped.glyph_positions().iter().map(|p| p.x_advance).sum();
+            let target_units = (nat_w as f32 * (1.0 + request.kashida * 0.55)).round() as i32;
+            let mut opts = kashida_bezier::JustifyOptions::default();
+            opts.allow_space_fallback = false;
+            let res = kashida_bezier::justify_line_with_face(&face, &request.text, target_units, &cap, &opts);
+            if res.strategy.is_kashida() {
+                let mut extra_paths = Vec::with_capacity(res.glyphs.len());
+                let mut cursor = 0.0_f32;
+                for kb in res.glyphs {
+                    if !kb.path_d.is_empty() {
+                        extra_paths.push(OverlayPath {
+                            path_d: kb.path_d,
+                            x: cursor + kb.x_offset as f32,
+                            y: kb.y_offset as f32,
+                        });
+                    }
+                    cursor += kb.x_advance as f32;
+                }
+                runs.push(OverlayRun {
+                    glyphs: Vec::new(),
+                    advance: cursor,
+                    missing: false,
+                    extra_paths,
+                });
+                continue;
+            }
+        }
+
         let mut buffer = rustybuzz::UnicodeBuffer::new();
         buffer.push_str(&request.text);
         // Script comes from the text; direction is the caller's, because the
@@ -816,7 +877,7 @@ pub fn shape_overlay_runs(
                 outlines.insert(id, builder.path);
             }
         }
-        runs.push(OverlayRun { glyphs, advance: cursor, missing });
+        runs.push(OverlayRun { glyphs, advance: cursor, missing, extra_paths: Vec::new() });
     }
     Ok(OverlayShape { units_per_em, runs, outlines })
 }
@@ -831,7 +892,7 @@ mod overlay_tests {
     }
 
     fn shape(text: &str, rtl: bool) -> OverlayShape {
-        shape_overlay_runs(&nastaliq(), "ur", &[OverlayRequest { text: text.into(), rtl }]).unwrap()
+        shape_overlay_runs(&nastaliq(), "ur", &[OverlayRequest { text: text.into(), rtl, kashida: 0.0 }]).unwrap()
     }
 
     #[test]

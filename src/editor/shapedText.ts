@@ -198,20 +198,38 @@ interface FontData {
 
 const fonts = new Map<string, FontData>();
 const fontsSent = new Set<string>();
-const shaped = new Map<string, OverlayRun>();
+interface OverlayPath {
+  path_d: string;
+  x: number;
+  y: number;
+}
+type OverlayRunExt = OverlayRun & { extra_paths?: OverlayPath[] };
+
+const shaped = new Map<string, OverlayRunExt>();
 const inflight = new Map<string, Promise<void>>();
 const MAX_CACHED_RUNS = 40000;
 
-const runKey = (fontKey: string, lang: string, rtl: boolean, text: string) => `${fontKey}\u0001${lang}\u0001${rtl ? "r" : "l"}\u0001${text}`;
+function readGlobalKashida(): number {
+  try {
+    const v = Number(window.localStorage.getItem("safhasaz.kashidaStrength") || "0");
+    return Number.isFinite(v) && v > 0 ? Math.min(1.5, v) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+const runKey = (fontKey: string, lang: string, rtl: boolean, text: string, kashida = 0) =>
+  `${fontKey}\u0001${lang}\u0001${rtl ? "r" : "l"}\u0001${kashida > 0 ? `k${kashida.toFixed(2)}` : ""}\u0001${text}`;
 
 interface Want {
   key: string;
   text: string;
   rtl: boolean;
+  kashida?: number;
 }
 
 async function shapeBatch(fontKey: string, lang: string, wants: Want[]): Promise<void> {
-  const runs = wants.map(({ text, rtl }) => ({ text, rtl }));
+  const runs = wants.map(({ text, rtl, kashida }) => ({ text, rtl, ...(kashida ? { kashida } : {}) })) as unknown as Parameters<typeof shapeOverlay>[3];
   const withBytes = async () => shapeOverlay(fontKey, await loadFontBytes(fontKey), lang, runs);
   let result;
   if (fontsSent.has(fontKey)) {
@@ -263,8 +281,11 @@ interface RunStyle {
   color: string;
   bold: boolean;
   italic: boolean;
+  underline: boolean;
   cssFont: string;
+  baseCssFont: string;
   rtl: boolean;
+  kashida: number;
   visible: boolean;
 }
 
@@ -291,6 +312,17 @@ function fontKeyFor(family: string): string | null {
   return key;
 }
 
+function hasUnderline(element: Element): boolean {
+  let cur: Element | null = element;
+  while (cur) {
+    const tdl = getComputedStyle(cur).textDecorationLine;
+    if (tdl && tdl.includes("underline")) return true;
+    if (cur.classList.contains("text-frame-edit")) break;
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
 function styleOf(element: Element): RunStyle {
   const cs = getComputedStyle(element);
   return {
@@ -299,8 +331,11 @@ function styleOf(element: Element): RunStyle {
     color: cs.color,
     bold: (parseInt(cs.fontWeight, 10) || 400) >= 600,
     italic: cs.fontStyle !== "normal",
+    underline: hasUnderline(element),
     cssFont: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+    baseCssFont: `normal 400 ${cs.fontSize} ${cs.fontFamily}`,
     rtl: cs.direction === "rtl",
+    kashida: element.closest?.("[data-kashida='1']") ? 1.0 : readGlobalKashida(),
     visible: cs.visibility !== "hidden",
   };
 }
@@ -390,12 +425,12 @@ const ascents = new Map<string, number>();
 
 /** Distance from the top of a run's box to its baseline, as the webview lays it out. */
 function ascentOf(ctx: CanvasRenderingContext2D, style: RunStyle): number {
-  let ascent = ascents.get(style.cssFont);
+  let ascent = ascents.get(style.baseCssFont);
   if (ascent === undefined) {
-    ctx.font = style.cssFont;
+    ctx.font = style.baseCssFont;
     const metrics = ctx.measureText("ب");
     ascent = metrics.fontBoundingBoxAscent ?? style.size * 0.8;
-    ascents.set(style.cssFont, ascent);
+    ascents.set(style.baseCssFont, ascent);
   }
   return ascent;
 }
@@ -417,21 +452,36 @@ function drawNative(ctx: CanvasRenderingContext2D, piece: Piece, baseline: numbe
   ctx.fillText(piece.text, piece.x, baseline);
 }
 
-function drawShaped(ctx: CanvasRenderingContext2D, piece: Piece, run: OverlayRun, font: FontData, baseline: number) {
+function drawShaped(ctx: CanvasRenderingContext2D, piece: Piece, run: OverlayRunExt, font: FontData, baseline: number) {
   const { style } = piece;
   const scale = style.size / font.unitsPerEm;
   const natural = run.advance * scale;
   // Letter spacing and synthesised bold make the webview's run a little wider
   // than the shaper's; spread the glyphs so the two stay aligned.
   const fit = natural > 0 ? piece.width / natural : 1;
-  const stretch = fit > 0.8 && fit < 2 ? fit : 1;
+  const isKashida = !!(run.extra_paths && run.extra_paths.length > 0);
+  const stretch = isKashida ? 1 : (fit > 0.8 && fit < 2 ? fit : 1);
   ctx.save();
-  ctx.translate(piece.x, baseline);
+  const dx = isKashida && piece.rtl ? piece.width - natural : 0;
+  ctx.translate(piece.x + dx, baseline);
   if (style.italic) ctx.transform(1, 0, ITALIC_SKEW, 1, 0, 0);
   ctx.fillStyle = style.color;
   ctx.strokeStyle = style.color;
   ctx.lineJoin = "round";
   ctx.lineWidth = boldStroke(style.size) / scale;
+  if (run.extra_paths && run.extra_paths.length > 0) {
+    for (const kp of run.extra_paths) {
+      const p2d = new Path2D(kp.path_d);
+      ctx.save();
+      ctx.translate(kp.x * scale * stretch, -kp.y * scale);
+      ctx.scale(scale, scale);
+      ctx.fill(p2d);
+      if (style.bold) ctx.stroke(p2d);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
   for (const glyph of run.glyphs) {
     const outline = font.outlines.get(glyph.id);
     if (!outline) continue;
@@ -484,10 +534,12 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     const wanted = new Map<string, Want[]>();
     for (const piece of pieces) {
       if (piece.kind !== "shape" || !piece.style.fontKey) continue;
-      const key = runKey(piece.style.fontKey, lang, piece.rtl, piece.text);
+      const key = runKey(piece.style.fontKey, lang, piece.rtl, piece.text, piece.style.kashida);
       if (shaped.has(key)) continue;
       const list = wanted.get(piece.style.fontKey) ?? [];
-      if (!list.some((want) => want.key === key)) list.push({ key, text: piece.text, rtl: piece.rtl });
+      if (!list.some((want) => want.key === key)) {
+        list.push({ key, text: piece.text, rtl: piece.rtl, ...(piece.style.kashida > 0 ? { kashida: piece.style.kashida } : {}) });
+      }
       wanted.set(piece.style.fontKey, list);
     }
     if (wanted.size) {
@@ -519,13 +571,39 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
 
+    const ulSegments: { x1: number; x2: number; y: number; color: string; size: number }[] = [];
     for (const piece of pieces) {
       const baseline = piece.y + ascentOf(ctx, piece.style);
       const fontKey = piece.style.fontKey;
-      const run = piece.kind === "shape" && fontKey ? shaped.get(runKey(fontKey, lang, piece.rtl, piece.text)) : undefined;
+      const run = piece.kind === "shape" && fontKey ? shaped.get(runKey(fontKey, lang, piece.rtl, piece.text, piece.style.kashida)) : undefined;
       const font = fontKey ? fonts.get(fontKey) : undefined;
       if (run && font && !run.missing) drawShaped(ctx, piece, run, font, baseline);
       else drawNative(ctx, piece, baseline);
+      if (piece.style.underline && piece.width > 0) {
+        const uy = baseline + piece.style.size * 0.16;
+        ulSegments.push({ x1: piece.x, x2: piece.x + piece.width, y: uy, color: piece.style.color, size: piece.style.size });
+      }
+    }
+    if (ulSegments.length) {
+      ulSegments.sort((a, b) => Math.abs(a.y - b.y) < 3 ? a.x1 - b.x1 : a.y - b.y);
+      const merged: typeof ulSegments = [];
+      for (const seg of ulSegments) {
+        const last = merged[merged.length - 1];
+        if (last && last.color === seg.color && Math.abs(last.y - seg.y) < Math.max(3, seg.size * 0.25) && seg.x1 - last.x2 <= seg.size * 0.65) {
+          last.x2 = Math.max(last.x2, seg.x2);
+          last.y = Math.max(last.y, seg.y);
+          last.size = Math.max(last.size, seg.size);
+        } else {
+          merged.push({ ...seg });
+        }
+      }
+      ctx.save();
+      for (const m of merged) {
+        const thickness = Math.max(1, m.size * 0.055);
+        ctx.fillStyle = m.color;
+        ctx.fillRect(m.x1, m.y - thickness / 2, m.x2 - m.x1, thickness);
+      }
+      ctx.restore();
     }
   }
 
@@ -534,7 +612,7 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
   };
 
   const mutations = new MutationObserver(schedule);
-  mutations.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "dir", "lang"] });
+  mutations.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "dir", "lang", "data-kashida"] });
   const sizes = new ResizeObserver(schedule);
   sizes.observe(editor);
   // Zoom is a transform on an ancestor: it changes no size the observers see.
@@ -556,6 +634,9 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     ascents.clear();
     schedule();
   };
+  const onKashidaSet = () => schedule();
+  window.addEventListener("safhasaz-kashida-set", onKashidaSet);
+  window.addEventListener("safhasaz-kashida", onKashidaSet);
   window.addEventListener("resize", schedule);
   editor.addEventListener("scroll", schedule, { passive: true });
   document.fonts.addEventListener("loadingdone", fontsChanged);
@@ -567,6 +648,8 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     mutations.disconnect();
     sizes.disconnect();
     visibility.disconnect();
+    window.removeEventListener("safhasaz-kashida-set", onKashidaSet);
+    window.removeEventListener("safhasaz-kashida", onKashidaSet);
     window.removeEventListener("resize", schedule);
     editor.removeEventListener("scroll", schedule);
     document.fonts.removeEventListener("loadingdone", fontsChanged);

@@ -108,9 +108,10 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
       }
     }
 
-    // If user pressed Enter onto an empty overflow line, follow cursor to next page;
-    // otherwise keep focus on the page being edited.
-    if (!overflowText.trim() && nextFrame) {
+    // If user pressed Enter onto an empty overflow line OR pasted a block that
+    // overflowed onto the next page, follow the cursor onto the next page.
+    const recentPaste = Date.now() - ((window as unknown as { __safhasazPasteAt?: number }).__safhasazPasteAt ?? 0) < 1200;
+    if ((!overflowText.trim() || recentPaste) && nextFrame) {
       useDoc.getState().setActivePage(nextPage.id);
       useDoc.getState().selectFrame(nextFrame.id);
       const fid = nextFrame.id;
@@ -123,7 +124,7 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
         if (ws) {
           const rr = document.createRange();
           rr.selectNodeContents(target);
-          rr.collapse(true);
+          rr.collapse(!recentPaste);
           ws.removeAllRanges();
           ws.addRange(rr);
         }

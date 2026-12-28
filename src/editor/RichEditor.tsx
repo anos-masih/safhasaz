@@ -22,6 +22,7 @@ export function RichEditor({
   phonetic,
   lang,
   dir,
+  kashida,
   phoneticMap,
   style,
   onChange,
@@ -88,6 +89,8 @@ export function RichEditor({
       el.innerHTML = html && html.length > 0 ? (sanitizeStoredHtml(html) ?? "") : seedHtml(fallbackText);
       initialized.current = true;
       lastEmitted.current = el.innerHTML;
+      if ((el.textContent ?? "").length === 0) el.dataset.empty = "1";
+      else delete el.dataset.empty;
       // Restore caret to the end after a forced reseed so typing can continue.
       if (revChanged && isFocused) placeCaretAtEnd(el);
       if (onOverflowRef.current) window.setTimeout(checkOverflow, 30);
@@ -102,11 +105,46 @@ export function RichEditor({
     const el = ref.current;
     if (!el) return;
     if (el.dataset.formatting === "true") return;
+    if ((el.textContent ?? "") === "" && (el.innerHTML === "" || el.innerHTML === "<br>")) {
+      el.innerHTML = "<div><br></div>";
+      if (document.activeElement === el) {
+        const firstBlock = el.firstElementChild ?? el;
+        const rr = document.createRange();
+        rr.setStart(firstBlock, 0);
+        rr.collapse(true);
+        const ss = window.getSelection();
+        ss?.removeAllRanges();
+        ss?.addRange(rr);
+      }
+    }
+    if ((el.textContent ?? "").length === 0) el.dataset.empty = "1";
+    else delete el.dataset.empty;
     const html = el.innerHTML;
     if (html === lastEmitted.current) return;
     lastEmitted.current = html;
     onChange(html, el.innerText, event?.type === "harfsaz-format");
     window.setTimeout(checkOverflow, 0);
+    if (event?.type !== "harfsaz-format") {
+      window.setTimeout(() => {
+        const ws = window.getSelection();
+        if (!ws || !ws.isCollapsed || ws.rangeCount === 0) return;
+        const r = ws.getRangeAt(0);
+        const rect = r.getClientRects()[0] ?? r.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) return;
+        const scroller = document.querySelector<HTMLElement>(".canvas-workspace, .canvas-area, #document-canvas");
+        if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 2) return;
+        const cRect = scroller.getBoundingClientRect();
+        let nextTop: number | null = null;
+        if (rect.bottom > cRect.bottom - 40) {
+          nextTop = scroller.scrollTop + (rect.bottom - cRect.bottom) + 80;
+        } else if (rect.top < cRect.top + 40) {
+          nextTop = Math.max(0, scroller.scrollTop - (cRect.top - rect.top) - 80);
+        }
+        if (nextTop !== null && Math.abs(nextTop - scroller.scrollTop) > 12) {
+          scroller.scrollTo({ top: nextTop, behavior: "smooth" });
+        }
+      }, 20);
+    }
   }
 
   const onOverflowRef = useRef(onOverflow);
@@ -117,33 +155,118 @@ export function RichEditor({
     const cb = onOverflowRef.current;
     const el = ref.current;
     if (!cb || !el || overflowBusy.current) return;
-    if (el.scrollHeight <= el.clientHeight + 4) return;
-    // Always scroll back to top so Line 1 never hides behind the top edge
+    if (el.scrollHeight <= el.clientHeight + 2) return;
     if (el.scrollTop !== 0) el.scrollTop = 0;
+
+    // Collect block children (handle bare text nodes or single giant block)
     const kids = Array.from(el.children) as HTMLElement[];
-    if (kids.length < 2) return;
+    if (kids.length === 0) return;
+
     const elTop = el.getBoundingClientRect().top;
-    const limit = el.clientHeight + 2;
-    let splitIdx = -1;
-    for (let i = 1; i < kids.length; i++) {
-      if (kids[i].getBoundingClientRect().bottom - elTop > limit) {
-        splitIdx = i;
-        break;
-      }
-    }
-    if (splitIdx <= 0) splitIdx = kids.length - 1;
+    const limit = el.clientHeight - 2;
+    const fontSize = parseFloat(getComputedStyle(el).fontSize) || 16;
+
+    // Find the first block whose bottom crosses the frame limit
+    let splitIdx = kids.findIndex((k) => k.getBoundingClientRect().bottom - elTop > limit);
+    if (splitIdx === -1) return;
+
     const keepNodes = kids.slice(0, splitIdx);
     const overNodes = kids.slice(splitIdx);
-    const keepHtml = keepNodes.map((n) => n.outerHTML).join("");
-    const overflowHtml = overNodes.map((n) => n.outerHTML).join("");
-    const keepText = keepNodes.map((n) => (n.innerText || n.textContent || "").trimEnd()).join("\n");
-    const overflowText = overNodes.map((n) => (n.innerText || n.textContent || "").trimEnd()).join("\n");
+    const targetNode = kids[splitIdx];
+    const targetRect = targetNode.getBoundingClientRect();
+
+    let keepHtml = keepNodes.map((n) => n.outerHTML).join("");
+    let overflowHtml = overNodes.map((n) => n.outerHTML).join("");
+    let keepText = keepNodes.map((n) => (n.innerText || n.textContent || "").trimEnd()).join("\n");
+    let overflowText = overNodes.map((n) => (n.innerText || n.textContent || "").trimEnd()).join("\n");
+
+    // Line-level split inside targetNode (works for 1-block paste AND multi-line paragraphs,
+    // preserving inline <b>/<i>/<u>/<span> formatting via Range.cloneContents!)
+    const canSplitInside =
+      targetRect.top - elTop < limit - fontSize * 0.7 &&
+      (targetRect.height > fontSize * 1.4 || splitIdx === 0);
+
+    if (canSplitInside) {
+      const tw = document.createTreeWalker(targetNode, NodeFilter.SHOW_TEXT);
+      const tnodes: { node: Text; start: number; end: number }[] = [];
+      let total = 0;
+      let tn: Text | null;
+      while ((tn = tw.nextNode() as Text | null)) {
+        if (!tn.data.length) continue;
+        tnodes.push({ node: tn, start: total, end: total + tn.data.length });
+        total += tn.data.length;
+      }
+
+      if (total > 1) {
+        const resolve = (offset: number): [Text, number] => {
+          for (const item of tnodes) {
+            if (offset <= item.end) return [item.node, Math.max(0, offset - item.start)];
+          }
+          const last = tnodes[tnodes.length - 1];
+          return [last.node, last.node.data.length];
+        };
+
+        const r = document.createRange();
+        let lo = 1;
+        let hi = total;
+        let best = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const [en, eo] = resolve(mid);
+          r.setStart(tnodes[0].node, 0);
+          r.setEnd(en, eo);
+          const rects = r.getClientRects();
+          let bottom = elTop;
+          for (let i = 0; i < rects.length; i++) {
+            if (rects[i].height > 0 && rects[i].bottom > bottom) bottom = rects[i].bottom;
+          }
+          if (bottom - elTop <= limit) {
+            best = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+
+        // Snap back to last whitespace boundary so we never break inside a word
+        if (best > 0 && best < total) {
+          const flat = tnodes.map((t) => t.node.data).join("");
+          const sp = Math.max(flat.lastIndexOf(" ", best), flat.lastIndexOf("\u00a0", best));
+          if (sp > 0) best = sp;
+        }
+
+        if (best > 0 && best < total) {
+          const [sn, so] = resolve(best);
+          const leftRange = document.createRange();
+          leftRange.setStartBefore(targetNode.firstChild ?? sn);
+          leftRange.setEnd(sn, so);
+
+          const rightRange = document.createRange();
+          rightRange.setStart(sn, so);
+          rightRange.setEndAfter(targetNode.lastChild ?? sn);
+
+          const leftWrap = targetNode.cloneNode(false) as HTMLElement;
+          leftWrap.appendChild(leftRange.cloneContents());
+          const rightWrap = targetNode.cloneNode(false) as HTMLElement;
+          rightWrap.appendChild(rightRange.cloneContents());
+
+          const leftStr = (leftWrap.textContent ?? "").trimEnd();
+          const rightStr = (rightWrap.textContent ?? "").trimStart();
+          if (leftStr && rightStr) {
+            keepHtml = keepNodes.map((n) => n.outerHTML).join("") + leftWrap.outerHTML;
+            overflowHtml = rightWrap.outerHTML + overNodes.slice(1).map((n) => n.outerHTML).join("");
+            keepText = [...keepNodes.map((n) => (n.innerText || n.textContent || "").trimEnd()), leftStr].join("\n");
+            overflowText = [rightStr, ...overNodes.slice(1).map((n) => (n.innerText || n.textContent || "").trimEnd())].join("\n");
+          }
+        }
+      }
+    }
+
     if (!keepText.trim() && !keepHtml) return;
     overflowBusy.current = true;
     cb(keepText, overflowText, keepHtml, overflowHtml);
-    window.setTimeout(() => { overflowBusy.current = false; }, 120);
+    window.setTimeout(() => { overflowBusy.current = false; }, 100);
   }
-
 
   // Phonetic transliteration must use a NATIVE `beforeinput` listener: React's
   // synthetic onBeforeInput does not reliably honor preventDefault() on a
@@ -160,6 +283,7 @@ export function RichEditor({
     if (!el) return;
 
     function onBeforeInput(e: InputEvent) {
+      if (el && e.data && e.data.length > 0) delete el.dataset.empty;
       if (!phoneticRef.current || !mapRef.current) return;
       // Only transliterate genuine, single-character typed input. Reject OS smart
       // substitutions (insertReplacementText — e.g. macOS "double-space → period",
@@ -212,12 +336,31 @@ export function RichEditor({
 
     const clearAllPagesFlag = () => {
       delete document.body.dataset.allPagesSelected;
-      // clean
+      try {
+        const hl = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+        hl?.delete("safhasaz-all-pages");
+      } catch { /* ignore */ }
     };
 
     const setAllPagesFlag = () => {
       document.body.dataset.allPagesSelected = "1";
-      // Clean visual state — no box outline flooding empty space
+      try {
+        const g = globalThis as unknown as {
+          Highlight?: new (...ranges: Range[]) => unknown;
+          CSS?: { highlights?: Map<string, unknown> };
+        };
+        if (typeof g.Highlight === "function" && g.CSS?.highlights) {
+          const ranges: Range[] = [];
+          for (const ed of getPageEditors()) {
+            const r = document.createRange();
+            r.selectNodeContents(ed);
+            ranges.push(r);
+          }
+          if (ranges.length) {
+            g.CSS.highlights.set("safhasaz-all-pages", new g.Highlight(...ranges));
+          }
+        }
+      } catch { /* fallback gracefully to active page native selection */ }
     };
 
     function isCaretOnEdgeLine(host: HTMLElement, edge: "first" | "last"): boolean {
@@ -267,6 +410,13 @@ export function RichEditor({
             ed.dispatchEvent(new Event("input", { bubbles: true }));
           }
           el.focus();
+          restoreEmptyCaret(el);
+          requestAnimationFrame(() => {
+            if (el) {
+              el.focus();
+              restoreEmptyCaret(el);
+            }
+          });
           return;
         }
         if (e.key !== "Control" && e.key !== "Meta" && e.key !== "Shift" && !isMod) {
@@ -383,6 +533,50 @@ export function RichEditor({
                 });
                 return;
               }
+              // Non-empty Page 2+: pull the first word up onto previous page's last line when it fits
+              const prevEd = idx > 0 ? editors[idx - 1] : null;
+              if (prevEd) {
+                const firstKid = (el.firstElementChild ?? el) as HTMLElement;
+                let rest = (firstKid.textContent ?? "").trimStart();
+                const prevLast = (prevEd.lastElementChild ?? prevEd) as HTMLElement;
+                let pulled = 0;
+                while (rest.length > 0) {
+                  const m = rest.match(/^(\S+)\s*/);
+                  if (!m) break;
+                  const word = m[1];
+                  const oldPrevText = prevLast.textContent ?? "";
+                  const sep = oldPrevText && !/\s$/.test(oldPrevText) ? " " : "";
+                  prevLast.textContent = oldPrevText + sep + word;
+                  if (prevEd.scrollHeight <= prevEd.clientHeight + 2) {
+                    rest = rest.slice(m[0].length);
+                    pulled++;
+                  } else {
+                    prevLast.textContent = oldPrevText;
+                    break;
+                  }
+                }
+                if (pulled > 0) {
+                  if (rest.length > 0) {
+                    firstKid.textContent = rest;
+                  } else if (firstKid !== el) {
+                    firstKid.remove();
+                  } else {
+                    el.innerHTML = "<div><br></div>";
+                  }
+                  prevEd.dispatchEvent(new Event("input", { bubbles: true }));
+                  el.dispatchEvent(new Event("input", { bubbles: true }));
+                  e.preventDefault();
+                  e.stopPropagation();
+                  prevEd.focus();
+                  const rr = document.createRange();
+                  rr.selectNodeContents(prevLast);
+                  rr.collapse(false);
+                  const ss = window.getSelection();
+                  ss?.removeAllRanges();
+                  ss?.addRange(rr);
+                  return;
+                }
+              }
               if (focusSiblingPage(el, -1)) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -391,6 +585,51 @@ export function RichEditor({
             }
           }
         }
+      }
+
+      // Ctrl+K -> toggle live kashida-bezier v2.3.0 on selection
+      if (isMod && !e.altKey && !e.shiftKey && e.code === "KeyK") {
+        e.preventDefault();
+        e.stopPropagation();
+        const toggleSelectionKashida = (host: HTMLElement) => {
+          const sel = window.getSelection();
+          if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+          const r = sel.getRangeAt(0);
+          if (!host.contains(r.commonAncestorContainer)) return;
+          const anc = (r.commonAncestorContainer instanceof Element ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement)
+            ?.closest<HTMLElement>("[data-kashida='1']");
+          if (anc && host.contains(anc)) {
+            const parent = anc.parentNode;
+            while (anc.firstChild) parent?.insertBefore(anc.firstChild, anc);
+            parent?.removeChild(anc);
+          } else {
+            const span = document.createElement("span");
+            span.dataset.kashida = "1";
+            span.appendChild(r.extractContents());
+            r.insertNode(span);
+            const nr = document.createRange();
+            nr.selectNodeContents(span);
+            sel.removeAllRanges();
+            sel.addRange(nr);
+          }
+          host.dispatchEvent(new Event("harfsaz-format", { bubbles: true }));
+        };
+        if (document.body.dataset.allPagesSelected === "1") {
+          for (const ed of getPageEditors()) {
+            ed.focus();
+            const rr = document.createRange();
+            rr.selectNodeContents(ed);
+            const ss = window.getSelection();
+            ss?.removeAllRanges();
+            ss?.addRange(rr);
+            toggleSelectionKashida(ed);
+          }
+          el.focus();
+          setAllPagesFlag();
+        } else {
+          toggleSelectionKashida(el);
+        }
+        return;
       }
 
       // Bold / Italic / Underline via e.code (works on pk Urdu layout too)
@@ -403,12 +642,38 @@ export function RichEditor({
       if (!cmd) return;
       e.preventDefault();
       e.stopPropagation();
-      if (cmd === "underline") {
-        document.execCommand("underline", false);
+      if (document.body.dataset.allPagesSelected === "1") {
+        const allEds = getPageEditors();
+        const prevEl = el;
+        for (const ed of allEds) {
+          ed.focus();
+          const rr = document.createRange();
+          rr.selectNodeContents(ed);
+          const ss = window.getSelection();
+          ss?.removeAllRanges();
+          ss?.addRange(rr);
+          if (cmd === "underline") {
+            document.execCommand("underline", false);
+          } else {
+            applyFormat(cmd);
+          }
+          ed.dispatchEvent(new Event("harfsaz-format", { bubbles: true }));
+        }
+        prevEl.focus();
+        const rr = document.createRange();
+        rr.selectNodeContents(prevEl);
+        const ss = window.getSelection();
+        ss?.removeAllRanges();
+        ss?.addRange(rr);
+        setAllPagesFlag();
       } else {
-        applyFormat(cmd);
+        if (cmd === "underline") {
+          document.execCommand("underline", false);
+        } else {
+          applyFormat(cmd);
+        }
+        el.dispatchEvent(new Event("harfsaz-format", { bubbles: true }));
       }
-      el.dispatchEvent(new Event("harfsaz-format", { bubbles: true }));
       document.dispatchEvent(new Event("selectionchange"));
     }
 
@@ -432,6 +697,7 @@ export function RichEditor({
       const lines = clipboardToLines(e.clipboardData);
       if (lines.length === 0) return;
       e.preventDefault();
+      (window as unknown as { __safhasazPasteAt?: number }).__safhasazPasteAt = Date.now();
       if (lines.length === 1) {
         document.execCommand("insertText", false, lines[0]);
       } else {
@@ -441,25 +707,102 @@ export function RichEditor({
         document.execCommand("insertHTML", false, html);
       }
       emit();
-      window.setTimeout(() => {
+      const scrollToCaret = () => {
+        if (!el) return;
         const ws = window.getSelection();
+        let targetEl: HTMLElement | null = null;
+        let rect: DOMRect | null = null;
         if (ws && ws.rangeCount > 0) {
-          const anchor = ws.getRangeAt(0).endContainer;
-          const elem = anchor.nodeType === Node.ELEMENT_NODE ? (anchor as HTMLElement) : anchor.parentElement;
-          elem?.scrollIntoView?.({ block: "nearest", behavior: "instant" as ScrollBehavior });
+          const r = ws.getRangeAt(0);
+          const rects = r.getClientRects();
+          rect = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
+          const sc = r.endContainer;
+          targetEl = (sc instanceof Element ? sc : sc.parentElement) as HTMLElement | null;
         }
-      }, 60);
+        if (!rect || (rect.width === 0 && rect.height === 0)) {
+          const fallback = (targetEl?.closest(".text-frame-edit")?.lastElementChild ?? el.lastElementChild ?? el) as HTMLElement;
+          rect = fallback.getBoundingClientRect();
+        }
+        if (!rect || (rect.width === 0 && rect.height === 0)) return;
+        let scroller: HTMLElement | null = null;
+        let cur: HTMLElement | null = (targetEl ?? el).parentElement;
+        while (cur) {
+          if (cur.classList.contains("canvas-workspace") || cur.classList.contains("canvas-area") || cur.id === "document-canvas") {
+            scroller = cur;
+            break;
+          }
+          const ov = getComputedStyle(cur).overflowY;
+          if ((ov === "auto" || ov === "scroll") && cur.scrollHeight > cur.clientHeight + 4) {
+            scroller = cur;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+        if (!scroller) return;
+        const cRect = scroller.getBoundingClientRect();
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        // Place the active caret comfortably in the lower-middle of the viewport
+        let nextTop: number | null = null;
+        if (rect.bottom > cRect.bottom - 60) {
+          nextTop = Math.min(maxScroll, scroller.scrollTop + (rect.bottom - cRect.bottom) + cRect.height * 0.3);
+        } else if (rect.top < cRect.top + 60) {
+          nextTop = Math.max(0, scroller.scrollTop - (cRect.top - rect.top) - cRect.height * 0.25);
+        }
+        if (nextTop !== null && Math.abs(nextTop - scroller.scrollTop) > 12) {
+          scroller.scrollTo({ top: nextTop, behavior: "smooth" });
+        }
+      };
+      window.setTimeout(() => requestAnimationFrame(scrollToCaret), 260);
     }
 
+    const onReselectAll = () => {
+      if (document.body.dataset.allPagesSelected === "1") {
+        window.setTimeout(setAllPagesFlag, 140);
+      }
+    };
+    window.addEventListener("safhasaz-reselect-all", onReselectAll);
     el.addEventListener("harfsaz-format", emit);
     el.addEventListener("beforeinput", onBeforeInput);
+    function restoreEmptyCaret(host: HTMLElement) {
+      if ((host.textContent ?? "").length !== 0) {
+        delete host.dataset.empty;
+        return;
+      }
+      host.dataset.empty = "1";
+      if (!host.firstElementChild || host.innerHTML === "<br>" || host.innerHTML === "") {
+        host.innerHTML = "<div><br></div>";
+      }
+      const firstBlock = host.firstElementChild ?? host;
+      const br = firstBlock.querySelector("br");
+      const rr = document.createRange();
+      if (br) rr.setStartBefore(br);
+      else rr.setStart(firstBlock, 0);
+      rr.collapse(true);
+      const ss = window.getSelection();
+      ss?.removeAllRanges();
+      ss?.addRange(rr);
+    }
+
+    function onKeyUp(e: KeyboardEvent) {
+      if (!el || (e.key !== "Backspace" && e.key !== "Delete")) return;
+      if ((el.textContent ?? "").length === 0) {
+        restoreEmptyCaret(el);
+        requestAnimationFrame(() => {
+          if (el && document.activeElement === el) restoreEmptyCaret(el);
+        });
+      }
+    }
+
     el.addEventListener("keydown", onKeyDown);
+    el.addEventListener("keyup", onKeyUp);
     el.addEventListener("mousedown", onClick);
     el.addEventListener("paste", onPaste);
     return () => {
+      window.removeEventListener("safhasaz-reselect-all", onReselectAll);
       el.removeEventListener("harfsaz-format", emit);
       el.removeEventListener("beforeinput", onBeforeInput);
       el.removeEventListener("keydown", onKeyDown);
+      el.removeEventListener("keyup", onKeyUp);
       el.removeEventListener("mousedown", onClick);
       el.removeEventListener("paste", onPaste);
     };
@@ -479,6 +822,7 @@ export function RichEditor({
       suppressContentEditableWarning
       dir={dir}
       lang={lang}
+      data-kashida={kashida ? "1" : undefined}
       spellCheck={false}
       autoCorrect="off"
       autoCapitalize="off"

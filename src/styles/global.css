@@ -186,8 +186,7 @@ body.harfsaz-exporting .text-frame.selected {
   border: 1px dashed rgba(154, 107, 63, 0.25);
 }
 .text-frame-edit {
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   font-family: var(--nastaliq);
   line-height: 1.7;            /* generous, but not so loose it floats the first line */
   color: var(--ink);
@@ -202,7 +201,6 @@ body.harfsaz-exporting .text-frame.selected {
   border: none;
   background: transparent;
   resize: none;
-  overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
   vertical-align: top;        /* text starts at the top, not centered */
@@ -488,7 +486,7 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
   color: var(--ink-soft) !important;
 }
 
-.text-frame-edit.shaped-text { -webkit-text-fill-color: transparent; }
+.text-frame-edit.shaped-text { -webkit-text-fill-color: transparent; caret-color: var(--ink); transform: translateZ(0); }
 .text-frame-edit.shaped-text li::marker { -webkit-text-fill-color: currentcolor; }
 .shaped-text-layer { position: absolute; pointer-events: none; }
 
@@ -496,3 +494,46 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
 
 
 .text-frame-edit, .text-frame-edit u { text-decoration-skip-ink: none !important; }
+.text-frame-edit.shaped-text,
+.text-frame-edit.shaped-text * {
+  text-decoration-color: transparent !important;
+  text-decoration-skip-ink: none !important;
+}
+
+/* Ensure empty lines always keep full line-box height so WebKitGTK paints the blinking caret */
+.text-frame-edit div {
+  min-height: 1.7em;
+}
+.text-frame-edit.shaped-text {
+  caret-color: var(--ink) !important;
+}
+
+/* Native text-only multi-page Ctrl+A highlight (zero border flooding empty space) */
+::highlight(safhasaz-all-pages) {
+  background-color: rgba(59, 130, 246, 0.28);
+}
+
+/* Bulletproof blinking caret when editor is completely empty (WebKitGTK skips painting native caret on empty RTL <br>) */
+@keyframes safhasaz-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.text-frame-edit[data-empty="1"]:focus {
+  position: relative;
+}
+.text-frame-edit[data-empty="1"]:focus::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  width: 1.5px;
+  height: 1.35em;
+  background: var(--ink);
+  pointer-events: none;
+  animation: safhasaz-caret-blink 1.05s steps(1, end) infinite;
+}
+.text-frame-edit[dir="rtl"][data-empty="1"]:focus::after {
+  right: 12px;
+}
+.text-frame-edit[dir="ltr"][data-empty="1"]:focus::after {
+  left: 12px;
+}

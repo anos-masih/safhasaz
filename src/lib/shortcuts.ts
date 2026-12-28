@@ -56,6 +56,33 @@ export function useShortcuts() {
         return;
       }
 
+      // Alt+I -> insert N pages at end; Alt+Delete -> delete specific page number
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        if (e.code === "KeyI") {
+          e.preventDefault();
+          e.stopPropagation();
+          const raw = window.prompt("How many pages to add at the end?", "1");
+          if (raw === null) return;
+          const count = Math.max(1, Math.min(100, parseInt(raw.trim(), 10) || 0));
+          if (!count) return;
+          for (let i = 0; i < count; i++) doc.addPage();
+          return;
+        }
+        if (e.code === "Delete" || e.key === "Delete") {
+          e.preventDefault();
+          e.stopPropagation();
+          const total = doc.pages.length;
+          if (total <= 1) return;
+          const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId)) + 1;
+          const raw = window.prompt(`Enter page number to delete (1–${total}):`, String(activeIdx));
+          if (raw === null) return;
+          const num = parseInt(raw.trim(), 10);
+          if (!num || num < 1 || num > total) return;
+          doc.removePage(doc.pages[num - 1].id);
+          return;
+        }
+      }
+
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const key = e.key.toLowerCase();

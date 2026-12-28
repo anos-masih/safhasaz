@@ -102,12 +102,13 @@ export function MenuBar() {
           <MenuItem onSelect={() => importPdfDocument()}>Import PDF…</MenuItem>
           <MenuItem onSelect={() => importInpageDocument()}>Import InPage (.inp)…</MenuItem>
           <MenuSeparator />
-          <MenuItem onSelect={() => saveDocument()} shortcut={`${MOD}S`}>Save</MenuItem>
+          <MenuItem onSelect={() => saveDocument()} shortcut={`${MOD}S`}>Save (.safhasaz)</MenuItem>
           <MenuItem onSelect={() => saveDocumentAs()} shortcut={`${SMOD}S`}>{isTauri() ? "Save As…" : "Save a copy…"}</MenuItem>
           {!isTauri() && <MenuItem onSelect={downloadDocument}>Download .safhasaz</MenuItem>}
           <MenuSeparator />
           <MenuItem onSelect={() => setPrintOpen(true)} shortcut={`${MOD}P`}>Print…</MenuItem>
           <MenuItem onSelect={() => setPrintOpen(true)}>Export PDF…</MenuItem>
+          <MenuItem disabled onSelect={() => {}}>Export InPage (.inp) — coming soon</MenuItem>
         </Menu>
 
         <Menu label="Edit">
