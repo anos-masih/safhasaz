@@ -47,10 +47,10 @@ fn layout_text(
     font_size: f32,
     frame_width: f32,
     align: Option<String>,
+    kashida: Option<f32>,
 ) -> Result<RenderLayout, String> {
-    // "justify" triggers kashida elongation; other values just set line origin.
     let align = align.unwrap_or_else(|| "right".to_string());
-    shaping::layout_text(&text, &font_bytes, font_size, frame_width, &align)
+    shaping::layout_text(&text, &font_bytes, font_size, frame_width, &align, kashida.unwrap_or(0.0))
 }
 
 #[tauri::command]
@@ -63,7 +63,7 @@ fn measure_text_height(
 ) -> Result<f32, String> {
     let bytes = shaper::load_font_by_key(font_key.as_deref().unwrap_or("noto-nastaliq"))?;
     let align = align.unwrap_or_else(|| "right".to_string());
-    let layout = shaping::layout_text(&text, &bytes, font_size, frame_width, &align)?;
+    let layout = shaping::layout_text(&text, &bytes, font_size, frame_width, &align, 0.0)?;
     Ok(layout.used_height)
 }
 
@@ -266,6 +266,11 @@ fn import_user_font_path(src_path: String) -> Result<shaper::SystemFontInfo, Str
 }
 
 #[tauri::command]
+fn delete_user_font(font_ref: String) -> Result<String, String> {
+    shaper::delete_user_font(font_ref)
+}
+
+#[tauri::command]
 fn spell_status() -> spell::SpellStatus {
     spell::status()
 }
@@ -320,6 +325,7 @@ pub fn run() {
             list_system_fonts,
             import_user_font,
             import_user_font_path,
+            delete_user_font,
             spell_status,
             check_spelling_offline,
             add_word_to_dict,

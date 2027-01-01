@@ -16,13 +16,30 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
     const saved = useRef<Range | null>(null);
     const applySpacingOnClose = useRef(false);
     const [ready, setReady] = useState(false);
-  const [kashida, setKashida] = useState(() => {
-    try { return Number(localStorage.getItem("safhasaz.kashidaStrength") || "0") || 0; } catch { return 0; }
+  const normalizeKashida = (raw: number) =>
+    raw <= 0 ? 0 : raw <= 0.3 ? 0.2 : raw < 0.6 ? 0.45 : 0.8;
+  const [kashida, setKashida] = useState(() => { /* safhasaz_default_off_v030 */
+    try { localStorage.setItem("safhasaz.kashidaStrength", "0"); } catch {}
+    return 0;
   });
   useEffect(() => {
-    const onK = (e: Event) => setKashida(Number((e as CustomEvent<number>).detail) || 0);
+    const onK = (e: Event) => setKashida(normalizeKashida(Number((e as CustomEvent<number>).detail) || 0));
     window.addEventListener("safhasaz-kashida", onK);
-    return () => window.removeEventListener("safhasaz-kashida", onK);
+    const onCtrlK = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {
+        e.preventDefault(); e.stopPropagation(); /* safhasaz-kashida-ctrlk */
+        const steps = [0, 0.2, 0.8];
+        setKashida((prev) => {
+          const idx = steps.findIndex((v) => Math.abs(v - prev) < 0.05);
+          const next = steps[(idx + 1) % steps.length];
+          window.dispatchEvent(new CustomEvent("safhasaz-kashida-set", { detail: next }));
+          window.dispatchEvent(new CustomEvent("safhasaz-kashida", { detail: next }));
+          return next;
+        });
+      }
+    };
+    window.addEventListener("keydown", onCtrlK, { capture: true });
+    return () => { window.removeEventListener("safhasaz-kashida", onK); window.removeEventListener("keydown", onCtrlK, { capture: true }); };
   }, []);
     const [style, setStyle] = useState("");
     const [list, setList] = useState("");
@@ -220,21 +237,18 @@ import { defaultNumerals, editorForFrame, formatList, NumeralStyle, PARAGRAPH_ST
       <select
         aria-label="Kashida strength"
         disabled={mode !== "edit"}
-        defaultValue={(() => {
-          try { const v = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0"); return v === 0 ? "0" : v < 0.6 ? "0.45" : "0.8"; } catch { return "0"; }
-        })()}
         className="rounded-md border border-line bg-paper/60 px-2 py-1 text-xs font-medium hover:bg-surface disabled:opacity-40"
-        title="Kashida strength (Ctrl+K)"
+        title="Kashida mode (Ctrl+K)"
         value={String(kashida)}
         onChange={(e) => {
-          const val = Number(e.target.value);
+          const val = normalizeKashida(Number(e.target.value));
           setKashida(val);
           window.dispatchEvent(new CustomEvent("safhasaz-kashida-set", { detail: val }));
         }}
       >
         <option value="0">Kashida: Off</option>
-        <option value="0.45">Kashida: Medium</option>
-        <option value="0.8">Kashida: High</option>
+        <option value="0.2">Kashida: Tatweel</option>
+<option value="0.8">Kashida: High</option>
       </select>
       <span className="paragraph-divider" />
       <button disabled={!!disabled} onClick={() => indent(-24)} title="Reduce indentation from the paragraph’s starting edge">Decrease indent</button>

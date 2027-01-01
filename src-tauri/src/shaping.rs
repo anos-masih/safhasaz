@@ -322,12 +322,119 @@ fn justify_with_kashida(
 ///
 /// RTL-aware: lines start at the right edge and advance leftward. Line height is
 /// derived from the font size (Nastaliq needs generous leading).
+
+/// Transform a font-unit (Y-up) SVG path (`M/L/Q/C/Z`) into frame-local px (Y-down).
+fn font_svg_to_px(path_d: &str, scale: f32, ox: f32, oy: f32) -> String {
+    let mut out = String::with_capacity(path_d.len() + 32);
+    let mut nums: Vec<f32> = Vec::with_capacity(6);
+    let mut cmd = '\0';
+    let flush = |out: &mut String, cmd: char, nums: &mut Vec<f32>| {
+        if cmd == '\0' { return; }
+        if matches!(cmd, 'Z' | 'z') {
+            out.push('Z');
+            out.push(' ');
+            nums.clear();
+            return;
+        }
+        out.push(cmd);
+        let mut i = 0;
+        while i + 1 < nums.len() {
+            let x = ox + nums[i] * scale;
+            let y = oy - nums[i + 1] * scale;
+            out.push_str(&format!("{:.2} {:.2} ", x, y));
+            i += 2;
+        }
+        nums.clear();
+    };
+    let mut token = String::new();
+    for ch in path_d.chars() {
+        if ch.is_ascii_alphabetic() && ch != 'e' && ch != 'E' {
+            if !token.is_empty() {
+                if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+                token.clear();
+            }
+            flush(&mut out, cmd, &mut nums);
+            cmd = ch;
+        } else if ch == ',' || ch.is_whitespace() {
+            if !token.is_empty() {
+                if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+                token.clear();
+            }
+        } else {
+            token.push(ch);
+        }
+    }
+    if !token.is_empty() {
+        if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+    }
+    flush(&mut out, cmd, &mut nums);
+    out.trim().to_string()
+}
+
+/// Measure the real horizontal advance of a single space glyph in font units.
+
+/// Shift every X coordinate of an already-px SVG path (`M/L/Q/C/Z`) by `dx`.
+fn shift_svg_x(path_d: &str, dx: f32) -> String {
+    let mut out = String::with_capacity(path_d.len() + 16);
+    let mut nums: Vec<f32> = Vec::with_capacity(6);
+    let mut cmd = '\0';
+    let flush = |out: &mut String, cmd: char, nums: &mut Vec<f32>| {
+        if cmd == '\0' { return; }
+        if matches!(cmd, 'Z' | 'z') {
+            out.push('Z');
+            out.push(' ');
+            nums.clear();
+            return;
+        }
+        out.push(cmd);
+        let mut i = 0;
+        while i + 1 < nums.len() {
+            out.push_str(&format!("{:.2} {:.2} ", nums[i] + dx, nums[i + 1]));
+            i += 2;
+        }
+        nums.clear();
+    };
+    let mut token = String::new();
+    for ch in path_d.chars() {
+        if ch.is_ascii_alphabetic() && ch != 'e' && ch != 'E' {
+            if !token.is_empty() {
+                if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+                token.clear();
+            }
+            flush(&mut out, cmd, &mut nums);
+            cmd = ch;
+        } else if ch == ',' || ch.is_whitespace() {
+            if !token.is_empty() {
+                if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+                token.clear();
+            }
+        } else {
+            token.push(ch);
+        }
+    }
+    if !token.is_empty() {
+        if let Ok(v) = token.parse::<f32>() { nums.push(v); }
+    }
+    flush(&mut out, cmd, &mut nums);
+    out.trim().to_string()
+}
+
+fn measure_space_units(face: &rustybuzz::Face) -> f32 {
+    let mut sb = rustybuzz::UnicodeBuffer::new();
+    sb.push_str(" ");
+    sb.guess_segment_properties();
+    let sp = rustybuzz::shape(face, &[], sb);
+    let w: i32 = sp.glyph_positions().iter().map(|p| p.x_advance).sum();
+    if w > 0 { w as f32 } else { face.units_per_em() as f32 * 0.25 }
+}
+
 pub fn layout_text(
     text: &str,
     font_bytes: &[u8],
     font_size: f32,
     frame_width: f32,
     align: &str,
+    kashida: f32,
 ) -> Result<RenderLayout, String> {
     let face = rustybuzz::Face::from_slice(font_bytes, 0)
         .ok_or_else(|| "Failed to parse font (not a valid ttf/otf)".to_string())?;
@@ -386,6 +493,7 @@ pub fn layout_text(
                 pad,
                 baseline,
                 align,
+                kashida,
             )?))
         };
 
@@ -448,6 +556,7 @@ fn shape_line(
     pad: f32,
     baseline: f32,
     align: &str,
+    kashida: f32,
 ) -> Result<RenderLine, String> {
     let mut buffer = rustybuzz::UnicodeBuffer::new();
     buffer.push_str(text);
@@ -458,6 +567,107 @@ fn shape_line(
     let infos = shaped.glyph_infos();
     let positions = shaped.glyph_positions();
     let line_width: f32 = positions.iter().map(|p| p.x_advance as f32 * scale).sum();
+
+    if kashida > 0.0 && rtl && !text.trim().is_empty() {
+        let cap = kashida_bezier::probe_font_capability(face);
+        let space_u = measure_space_units(face);
+        let effective_k = if kashida >= 0.7 { 1.0_f32 } else if kashida >= 0.35 { 0.65_f32 } else { 0.25_f32 };
+        // Split into RTL words (in visual order: reversed from logical order)
+        let words: Vec<&str> = text.split_whitespace().collect();
+        if !words.is_empty() {
+            // Shape each word independently (mirrors live editor `shape_overlay`)
+            let mut shaped_words: Vec<(f32, Vec<RenderGlyph>)> = Vec::with_capacity(words.len());
+            for w in &words {
+                let mut wbuf = rustybuzz::UnicodeBuffer::new();
+                wbuf.push_str(w);
+                wbuf.guess_segment_properties();
+                let wsh = rustybuzz::shape(face, &[], wbuf);
+                let nat_u: i32 = wsh.glyph_positions().iter().map(|p| p.x_advance).sum();
+                let target_u = (nat_u as f32 * (1.0 + effective_k * 0.65)).round() as i32;
+                let mut opts = kashida_bezier::JustifyOptions::default();
+                opts.allow_space_fallback = false;
+                if let Some(ref mut prof) = opts.bezier_config.profile {
+                    prof.max_stretch_ratio = 1.55;
+                }
+                if kashida > 0.0 && kashida < 0.35 {
+                    opts.force_strategy = Some(kashida_bezier::KashidaStrategy::NativeTatweel);
+                }
+                let res = kashida_bezier::justify_line_with_face(face, w, target_u, &cap, &opts);
+                if res.strategy.is_kashida() && !res.glyphs.is_empty() {
+                    let mut w_glyphs = Vec::with_capacity(res.glyphs.len());
+                    let mut cx = 0.0_f32;
+                    for kb in res.glyphs {
+                        let xa = kb.x_advance as f32 * scale;
+                        let xo = kb.x_offset as f32 * scale;
+                        let yo = kb.y_offset as f32 * scale;
+                        let ox = cx + xo;
+                        let oy = baseline - yo;
+                        let p_px = if kb.path_d.is_empty() { String::new() } else { font_svg_to_px(&kb.path_d, scale, ox, oy) };
+                        w_glyphs.push(RenderGlyph {
+                            glyph_id: 0,
+                            cluster: kb.cluster,
+                            pen_x: ox,
+                            pen_y: baseline,
+                            x_offset: xo,
+                            y_offset: yo,
+                            path: p_px,
+                        });
+                        cx += xa;
+                    }
+                    shaped_words.push((cx, w_glyphs));
+                } else {
+                    // Non-stretched word: use original rustybuzz outlines
+                    let mut w_glyphs = Vec::with_capacity(wsh.glyph_infos().len());
+                    let mut cx = 0.0_f32;
+                    for (info, pos) in wsh.glyph_infos().iter().zip(wsh.glyph_positions().iter()) {
+                        let xa = pos.x_advance as f32 * scale;
+                        let xo = pos.x_offset as f32 * scale;
+                        let yo = pos.y_offset as f32 * scale;
+                        let ox = cx + xo;
+                        let mut b = SvgOutline { path: String::new(), scale, ox, oy: baseline - yo };
+                        let _ = parser_face.outline_glyph(ttf_parser::GlyphId(info.glyph_id as u16), &mut b);
+                        w_glyphs.push(RenderGlyph {
+                            glyph_id: info.glyph_id,
+                            cluster: info.cluster,
+                            pen_x: ox,
+                            pen_y: baseline,
+                            x_offset: xo,
+                            y_offset: yo,
+                            path: b.path,
+                        });
+                        cx += xa;
+                    }
+                    shaped_words.push((cx, w_glyphs));
+                }
+            }
+            let font_px = scale * face.units_per_em() as f32;
+            let space_px = space_u.max(face.units_per_em() as f32 * 0.35) * scale * 1.45;
+            let total_w: f32 = shaped_words.iter().map(|(w, _)| *w).sum::<f32>()
+                + space_px * (shaped_words.len().saturating_sub(1) as f32);
+            let content_width = frame_width - pad * 2.0;
+            let right_edge = match align {
+                "center" => pad + (content_width + total_w) / 2.0,
+                "left" => pad + total_w,
+                _ => frame_width - pad - font_px * 0.45,
+            };
+            // Place RTL words right-to-left so word order matches logical reading order
+            let mut word_right = right_edge;
+            let mut all_glyphs: Vec<RenderGlyph> = Vec::new();
+            for (ww, mut w_glyphs) in shaped_words {
+                let word_left = word_right - ww;
+                for g in &mut w_glyphs {
+                    if !g.path.is_empty() {
+                        g.path = shift_svg_x(&g.path, word_left);
+                    }
+                    g.pen_x += word_left;
+                }
+                all_glyphs.extend(w_glyphs);
+                word_right = word_left - space_px;
+            }
+            return Ok(RenderLine { baseline_y: baseline, width: total_w, glyphs: all_glyphs });
+        }
+    }
+
 
     // rustybuzz returns glyphs in VISUAL order (already reordered for RTL), so we
     // use the canonical pen model: a cursor that starts at the line's left edge
@@ -816,10 +1026,28 @@ pub fn shape_overlay_runs(
             }
             let mshaped = rustybuzz::shape(&face, &[], mbuf);
             let nat_w: i32 = mshaped.glyph_positions().iter().map(|p| p.x_advance).sum();
-            let target_units = (nat_w as f32 * (1.0 + request.kashida * 0.55)).round() as i32;
+            // Map dropdown presets: Off (0) -> 0.0, Medium (~0.45) -> 0.65, High (~0.8+) -> 1.0
+            let effective_k = if request.kashida >= 0.7 {
+                1.0_f32
+            } else if request.kashida > 0.0 {
+                0.65_f32
+            } else {
+                0.0_f32
+            };
+            let target_units = (nat_w as f32 * (1.0 + effective_k * 0.65)).round() as i32;
             let mut opts = kashida_bezier::JustifyOptions::default();
             opts.allow_space_fallback = false;
+            if let Some(ref mut prof) = opts.bezier_config.profile {
+                prof.max_stretch_ratio = 1.55;
+            }
+            if request.kashida > 0.0 && request.kashida < 0.35 {
+                opts.force_strategy = Some(kashida_bezier::KashidaStrategy::NativeTatweel);
+            }
             let res = kashida_bezier::justify_line_with_face(&face, &request.text, target_units, &cap, &opts);
+            eprintln!(
+                "[kashida-v3.2] text='{}' k={:.2}->{:.2} nat={} target={} final={} strategy={:?} glyphs={}",
+                request.text, request.kashida, effective_k, nat_w, target_units, res.final_width_units, res.strategy, res.glyphs.len()
+            );
             if res.strategy.is_kashida() {
                 let mut extra_paths = Vec::with_capacity(res.glyphs.len());
                 let mut cursor = 0.0_f32;

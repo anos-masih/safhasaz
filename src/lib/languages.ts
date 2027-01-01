@@ -142,8 +142,8 @@ export const LANGUAGES: HarfsazLanguage[] = [
   // Defaults chosen from research: Nastaliq for Urdu; Amiri (Naskh) for Arabic;
   // Vazirmatn (Persian-tuned, covers Urdu letters) for Persian; Scheherazade
   // (SIL, broad coverage) for Pashto/Sindhi; Frank Ruhl Libre for Hebrew.
-  { code: "ur", label: "Urdu", nativeLabel: "اردو", dir: "rtl", defaultFontKey: "noto-nastaliq", phoneticMap: URDU },
-  { code: "ur-h", label: "Urdu (with aerab)", nativeLabel: "اردو ﹷ", dir: "rtl", defaultFontKey: "noto-nastaliq", phoneticMap: URDU_H, diacritized: true, base: "ur" },
+  { code: "ur", label: "Urdu", nativeLabel: "اردو", dir: "rtl", defaultFontKey: "safhasaz-nastaliq", phoneticMap: URDU },
+  { code: "ur-h", label: "Urdu (with aerab)", nativeLabel: "اردو ﹷ", dir: "rtl", defaultFontKey: "safhasaz-nastaliq", phoneticMap: URDU_H, diacritized: true, base: "ur" },
   { code: "ar", label: "Arabic", nativeLabel: "العربية", dir: "rtl", defaultFontKey: "amiri", phoneticMap: ARABIC },
   { code: "ar-h", label: "Arabic (diacritized)", nativeLabel: "العربية ﹷ", dir: "rtl", defaultFontKey: "amiri", phoneticMap: ARABIC_H, diacritized: true, base: "ar" },
   { code: "fa", label: "Persian", nativeLabel: "فارسی", dir: "rtl", defaultFontKey: "vazirmatn", phoneticMap: PERSIAN },

@@ -1686,8 +1686,8 @@ dependencies = [
 
 [[package]]
 name = "kashida-bezier"
-version = "2.3.0"
-source = "git+https://github.com/anos-masih/kashida-bezier?tag=v2.3.0#d605426bb747dd3b257a60065f0c936ae0d10843"
+version = "3.2.0"
+source = "git+https://github.com/anos-masih/kashida-bezier?tag=v3.2.0#b98ce68586d74c45cba1f942f2beb9ee7be6c6b2"
 dependencies = [
  "raqim-kashida",
  "rustybuzz",

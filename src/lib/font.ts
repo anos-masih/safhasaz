@@ -30,6 +30,7 @@ const F = (key: string, label: string, file: string, style: FontStyle): HarfsazF
 
 export const FONTS: HarfsazFont[] = [
   // ── Nastaliq (the Urdu calligraphic style) ──
+  F("safhasaz-nastaliq", "SafhaSaz Nastaliq", "SafhaSazNastaliq-Regular.ttf", "Nastaliq"),
   F("noto-nastaliq", "Noto Nastaliq Urdu", "NotoNastaliqUrdu-Regular.ttf", "Nastaliq"),
   F("gulzar", "Gulzar", "Gulzar-Regular.ttf", "Nastaliq"),
   F("mirza", "Mirza", "Mirza-Regular.ttf", "Nastaliq"),

@@ -279,6 +279,17 @@ export function Toolbar() {
     setMetrics((prev) => (prev ? { ...prev, size } : prev));
   };
 
+  useEffect(() => {
+    const onStep = (e: Event) => {
+      const delta = (e as CustomEvent<number>).detail || 0;
+      if (!delta) return;
+      const base = (scope === "context" ? metrics?.size : null) ?? (scope === "document" ? documentTypography(useDoc.getState().pages)?.fontSize : useDoc.getState().getSelectedFrame()?.frame.fontSize) ?? 18;
+      setSize(Math.round(base + delta));
+    };
+    window.addEventListener("safhasaz-font-step", onStep);
+    return () => window.removeEventListener("safhasaz-font-step", onStep);
+  });
+
   // True when text is currently selected inside an editor
   const hasSelection = () => {
     const s = window.getSelection();
@@ -381,13 +392,29 @@ export function Toolbar() {
     <Group label="Font">
     <Select
     ariaLabel="Font"
-    value={current?.font || defaults?.fontKey || "noto-nastaliq"}
+    value={current?.font || defaults?.fontKey || "safhasaz-nastaliq"}
     disabled={dis}
     onChange={(v) => {
       if (v === "__import_font__") { fontInputRef.current?.click(); return; }
+      if (v === "__delete_font__") {
+        const curFont = current?.font || defaults?.fontKey || "";
+        if (!curFont || curFont === "safhasaz-nastaliq") return;
+        if (!window.confirm(`Delete imported font "${curFont}" from SafhaSaz?`)) return;
+        void invoke<string>("delete_user_font", { fontRef: curFont })
+          .then((removed) => {
+            setSysFontOptions((prev) => prev.filter((o) => o.value !== curFont && !o.value.includes(removed)));
+            formatTypography("font-family", `"${getFont("safhasaz-nastaliq").cssFamily}", serif`, { fontKey: "safhasaz-nastaliq" });
+          })
+          .catch((err) => window.alert(String(err)));
+        return;
+      }
       formatTypography("font-family", `"${getFont(v).cssFamily}", serif`, { fontKey: v });
     }}
-    options={[...FONT_OPTIONS, ...sysFontOptions]}
+    options={[
+      ...FONT_OPTIONS,
+      ...sysFontOptions,
+      { value: "__delete_font__", label: "Delete selected imported font…" },
+    ]}
     className="w-[170px]"
     />
     </Group>

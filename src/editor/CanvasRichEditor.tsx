@@ -247,7 +247,7 @@ function splitBidiRuns(
                 paraOffset: runStartUtf16,
                 globalStart: paraGlobalStart + runStartUtf16,
                 fontFamily: charStyles[runStartUtf16]?.fontFamily || "Noto Nastaliq Urdu",
-                fontKey: charStyles[runStartUtf16]?.fontKey || "noto-nastaliq",
+                fontKey: charStyles[runStartUtf16]?.fontKey || "safhasaz-nastaliq",
             });
             runStartUtf16 = utf16Cursor;
             currentText = ch;
@@ -265,7 +265,7 @@ function splitBidiRuns(
             paraOffset: runStartUtf16,
             globalStart: paraGlobalStart + runStartUtf16,
             fontFamily: charStyles[runStartUtf16]?.fontFamily || "Noto Nastaliq Urdu",
-            fontKey: charStyles[runStartUtf16]?.fontKey || "noto-nastaliq",
+            fontKey: charStyles[runStartUtf16]?.fontKey || "safhasaz-nastaliq",
         });
     }
 
@@ -975,7 +975,7 @@ function clearAllDocumentPages() {
 let globalKashidaStrength = 0;
 try {
     const saved = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0");
-    if (Number.isFinite(saved) && saved >= 0 && saved <= 1) globalKashidaStrength = saved;
+    globalKashidaStrength = 0; /* safhasaz_cre_default_off_v030 */
 } catch {}
 
 function showKashidaToast(msg: string) {
@@ -1135,8 +1135,8 @@ export function CanvasRichEditor({
         underline: String(style.textDecoration || "").includes("underline"),
         color: String(style.color || "#1a1714"),
         fontSize: baseFontSize,
-        fontFamily: getFont(fontKey || "noto-nastaliq").cssFamily,
-        fontKey: fontKey || "noto-nastaliq",
+        fontFamily: getFont(fontKey || "safhasaz-nastaliq").cssFamily,
+        fontKey: fontKey || "safhasaz-nastaliq",
     };
 
     useEffect(() => {
@@ -1695,6 +1695,25 @@ export function CanvasRichEditor({
                 }
             }
 
+            // Fix WebKitGTK RTL Shift+Arrow inversion: always extend selection visually
+            // (Shift+Left -> visually left, Shift+Right -> visually right), matching InPage/Word.
+            if (
+                dir === "rtl" &&
+                e.shiftKey &&
+                !e.altKey &&
+                (e.key === "ArrowLeft" || e.key === "ArrowRight")
+            ) {
+                const sel = window.getSelection();
+                if (sel && sel.rangeCount > 0 && typeof sel.modify === "function") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const visualDir = e.key === "ArrowLeft" ? "forward" : "backward";
+                    const granularity = isMod ? "word" : "character";
+                    sel.modify("extend", visualDir, granularity);
+                    return;
+                }
+            }
+
             if (isMod && keyLower === "a") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1901,7 +1920,7 @@ export function CanvasRichEditor({
             if (isMod && !e.shiftKey && !e.altKey && (keyLower === "k" || e.code === "KeyK")) {
                 e.preventDefault();
                 e.stopPropagation();
-                const steps = [0, 0.45, 0.8];
+                const steps = [0, 0.2, 0.8];
                 const idx = steps.findIndex((v) => Math.abs(v - globalKashidaStrength) < 0.05);
                 globalKashidaStrength = steps[(idx + 1) % steps.length];
                 try {
@@ -1911,11 +1930,11 @@ export function CanvasRichEditor({
                 const label =
                     globalKashidaStrength === 0
                         ? "Kashida: Off"
-                        : globalKashidaStrength < 0.6
-                            ? "Kashida: Medium"
-                            : "Kashida: High";
+                        : globalKashidaStrength < 0.5 ? "Kashida: Tatweel" : "Kashida: High";
                 shapeCache.clear();
+                if (typeof inFlightShapes !== "undefined") inFlightShapes.clear();
                 path2DCache.clear();
+                document.querySelectorAll(".text-frame-edit [data-kashida]").forEach((el) => el.removeAttribute("data-kashida"));
                 showKashidaToast(label);
                 setDomVersion((v) => v + 1);
                 emit();
@@ -1931,7 +1950,7 @@ export function CanvasRichEditor({
             if (typeof inFlightShapes !== "undefined") inFlightShapes.clear();
             path2DCache.clear();
             document.querySelectorAll(".text-frame-edit [data-kashida]").forEach((el) => el.removeAttribute("data-kashida"));
-            showKashidaToast(val === 0 ? "Kashida: Off" : val < 0.6 ? "Kashida: Medium" : "Kashida: High");
+            showKashidaToast(val === 0 ? "Kashida: Off" : val < 0.35 ? "Kashida: Tatweel" : val < 0.6 ? "Kashida: Medium" : "Kashida: High");
             setDomVersion((v) => v + 1);
             emit();
         };

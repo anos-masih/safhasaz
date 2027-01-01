@@ -34,7 +34,7 @@ export function engineNeedsShapedText(): Promise<boolean> {
     const override = readOverride();
     if (override) return override === "on";
     try {
-      await ensureFontFace("noto-nastaliq");
+      await ensureFontFace("safhasaz-nastaliq");
       return paintsFlat();
     } catch {
       return false;
@@ -209,6 +209,8 @@ const shaped = new Map<string, OverlayRunExt>();
 const inflight = new Map<string, Promise<void>>();
 const MAX_CACHED_RUNS = 40000;
 
+let overrideKashida: number | null = null;
+
 function readGlobalKashida(): number {
   try {
     const v = Number(window.localStorage.getItem("safhasaz.kashidaStrength") || "0");
@@ -335,7 +337,10 @@ function styleOf(element: Element): RunStyle {
     cssFont: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
     baseCssFont: `normal 400 ${cs.fontSize} ${cs.fontFamily}`,
     rtl: cs.direction === "rtl",
-    kashida: element.closest?.("[data-kashida='1']") ? 1.0 : readGlobalKashida(),
+    kashida: (() => {
+      const sp = element.closest?.("span[data-kashida='1']");
+      return overrideKashida !== null ? overrideKashida : (sp ? 1.0 : readGlobalKashida());
+    })(),
     visible: cs.visibility !== "hidden",
   };
 }
@@ -474,7 +479,8 @@ function drawShaped(ctx: CanvasRenderingContext2D, piece: Piece, run: OverlayRun
       const p2d = new Path2D(kp.path_d);
       ctx.save();
       ctx.translate(kp.x * scale * stretch, -kp.y * scale);
-      ctx.scale(scale, scale);
+      // kashida-bezier contours_to_svg_d emits font-native y-UP coordinates; canvas is y-DOWN.
+      ctx.scale(scale, -scale);
       ctx.fill(p2d);
       if (style.bold) ctx.stroke(p2d);
       ctx.restore();
@@ -571,17 +577,83 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
 
+    // Pre-compute per-line RTL cumulative Kashida shift + soft wrap so elongated
+    // words NEVER overlap neighbors AND NEVER clip past the left frame edge.
+    const drawOffsets = new Map<Piece, { dx: number; dy: number }>();
+    const lineGroups: Piece[][] = [];
+    for (const p of pieces) {
+      let g = lineGroups.find((grp) => Math.abs(grp[0].y - p.y) < Math.max(6, p.style.size * 0.45));
+      if (!g) {
+        g = [];
+        lineGroups.push(g);
+      }
+      g.push(p);
+    }
+    lineGroups.sort((a, b) => a[0].y - b[0].y); // top-to-bottom order
+    const minLeftPad = 6; // small safety buffer for Nastaliq negative left side-bearing
+    let cumulativeYOffset = 0;
+    for (let gi = 0; gi < lineGroups.length; gi++) {
+      const grp = lineGroups[gi];
+      grp.sort((a, b) => (b.x + b.width) - (a.x + a.width)); // right-to-left order
+      const lineRightEdge = Math.max(...grp.map((p) => p.x + p.width));
+      const baseSize = grp[0].style.size;
+      const lineStep =
+        gi + 1 < lineGroups.length
+          ? Math.max(baseSize * 1.45, lineGroups[gi + 1][0].y - grp[0].y)
+          : baseSize * 2.0;
+
+      let shiftLeft = 0;
+      let wrapRows = 0;
+      let isWrappedLineStart = false;
+      for (let pi = 0; pi < grp.length; pi++) {
+        const p = grp[pi];
+        let extra = 0;
+        if (p.rtl && p.kind === "shape" && p.style.fontKey) {
+          const r = shaped.get(runKey(p.style.fontKey, lang, p.rtl, p.text, p.style.kashida));
+          const f = fonts.get(p.style.fontKey);
+          if (r && f && r.extra_paths && r.extra_paths.length > 0) {
+            const diff = r.advance * (p.style.size / f.unitsPerEm) - p.width;
+            if (diff > 0.5) extra = diff;
+          }
+        }
+        const drawnLeft = p.x - shiftLeft - extra;
+        const isSpace = p.text.trim().length === 0;
+        if (p.rtl && !isSpace && !isWrappedLineStart && drawnLeft < minLeftPad && pi > 0) {
+          /* wrap stretched word cleanly */
+          wrapRows += 1;
+          // Move this word so its right edge aligns with the line's right edge
+          shiftLeft = (p.x + p.width) - lineRightEdge;
+          isWrappedLineStart = true;
+        } else if (!isSpace) {
+          isWrappedLineStart = false;
+        }
+        const safeExtraShift = (p.rtl && !isSpace && pi === 0 && drawnLeft < minLeftPad)
+          ? Math.max(0, minLeftPad - drawnLeft)
+          : 0;
+        drawOffsets.set(p, {
+          dx: -shiftLeft + safeExtraShift,
+          dy: cumulativeYOffset + wrapRows * lineStep,
+        });
+        if (extra > 0.5) shiftLeft += extra;
+      }
+      cumulativeYOffset += wrapRows * lineStep;
+    }
+
     const ulSegments: { x1: number; x2: number; y: number; color: string; size: number }[] = [];
     for (const piece of pieces) {
-      const baseline = piece.y + ascentOf(ctx, piece.style);
-      const fontKey = piece.style.fontKey;
-      const run = piece.kind === "shape" && fontKey ? shaped.get(runKey(fontKey, lang, piece.rtl, piece.text, piece.style.kashida)) : undefined;
+      const off = drawOffsets.get(piece);
+      const shiftedPiece = off && (off.dx !== 0 || off.dy !== 0)
+        ? { ...piece, x: piece.x + off.dx, y: piece.y + off.dy }
+        : piece;
+      const baseline = shiftedPiece.y + ascentOf(ctx, shiftedPiece.style);
+      const fontKey = shiftedPiece.style.fontKey;
+      const run = shiftedPiece.kind === "shape" && fontKey ? shaped.get(runKey(fontKey, lang, shiftedPiece.rtl, shiftedPiece.text, shiftedPiece.style.kashida)) : undefined;
       const font = fontKey ? fonts.get(fontKey) : undefined;
-      if (run && font && !run.missing) drawShaped(ctx, piece, run, font, baseline);
-      else drawNative(ctx, piece, baseline);
-      if (piece.style.underline && piece.width > 0) {
-        const uy = baseline + piece.style.size * 0.16;
-        ulSegments.push({ x1: piece.x, x2: piece.x + piece.width, y: uy, color: piece.style.color, size: piece.style.size });
+      if (run && font && !run.missing) drawShaped(ctx, shiftedPiece, run, font, baseline);
+      else drawNative(ctx, shiftedPiece, baseline);
+      if (shiftedPiece.style.underline && shiftedPiece.width > 0) {
+        const uy = baseline + shiftedPiece.style.size * 0.16;
+        ulSegments.push({ x1: shiftedPiece.x, x2: shiftedPiece.x + shiftedPiece.width, y: uy, color: shiftedPiece.style.color, size: shiftedPiece.style.size });
       }
     }
     if (ulSegments.length) {
@@ -634,10 +706,20 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     ascents.clear();
     schedule();
   };
-  const onKashidaSet = () => schedule();
+  const onKashidaSet = (ev: Event) => {
+    const d = (ev as CustomEvent<number | string>).detail;
+    if (d !== undefined && d !== null) {
+      const v = Number(d);
+      overrideKashida = Number.isFinite(v) && v > 0 ? Math.min(1.5, v) : 0;
+    } else {
+      overrideKashida = null;
+    }
+    schedule();
+  };
   window.addEventListener("safhasaz-kashida-set", onKashidaSet);
   window.addEventListener("safhasaz-kashida", onKashidaSet);
   window.addEventListener("resize", schedule);
+  document.addEventListener("selectionchange", schedule);
   editor.addEventListener("scroll", schedule, { passive: true });
   document.fonts.addEventListener("loadingdone", fontsChanged);
   schedule();
@@ -651,6 +733,7 @@ export function paintShapedText(editor: HTMLElement, canvas: HTMLCanvasElement, 
     window.removeEventListener("safhasaz-kashida-set", onKashidaSet);
     window.removeEventListener("safhasaz-kashida", onKashidaSet);
     window.removeEventListener("resize", schedule);
+    document.removeEventListener("selectionchange", schedule);
     editor.removeEventListener("scroll", schedule);
     document.fonts.removeEventListener("loadingdone", fontsChanged);
   };

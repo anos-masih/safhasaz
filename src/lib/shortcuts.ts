@@ -145,6 +145,15 @@ export function useShortcuts() {
         default:
           break;
       }
+      if (!e.shiftKey && !e.altKey) {
+        if (e.code === "BracketLeft") {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("safhasaz-font-step", { detail: -1 }));
+        } else if (e.code === "BracketRight") {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("safhasaz-font-step", { detail: 1 }));
+        }
+      }
     }
     // Capture phase so our undo/redo wins over the contentEditable's native undo
     // (which would otherwise revert DOM text out of sync with our history).

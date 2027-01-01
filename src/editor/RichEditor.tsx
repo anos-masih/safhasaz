@@ -352,6 +352,7 @@ export function RichEditor({
         if (typeof g.Highlight === "function" && g.CSS?.highlights) {
           const ranges: Range[] = [];
           for (const ed of getPageEditors()) {
+            if (ed === el) continue;
             const r = document.createRange();
             r.selectNodeContents(ed);
             ranges.push(r);
@@ -540,6 +541,7 @@ export function RichEditor({
                 let rest = (firstKid.textContent ?? "").trimStart();
                 const prevLast = (prevEd.lastElementChild ?? prevEd) as HTMLElement;
                 let pulled = 0;
+                const baseLineH = prevLast.getBoundingClientRect().height;
                 while (rest.length > 0) {
                   const m = rest.match(/^(\S+)\s*/);
                   if (!m) break;
@@ -547,7 +549,8 @@ export function RichEditor({
                   const oldPrevText = prevLast.textContent ?? "";
                   const sep = oldPrevText && !/\s$/.test(oldPrevText) ? " " : "";
                   prevLast.textContent = oldPrevText + sep + word;
-                  if (prevEd.scrollHeight <= prevEd.clientHeight + 2) {
+                  const newLineH = prevLast.getBoundingClientRect().height;
+                  if (newLineH <= baseLineH + 4 && prevEd.scrollHeight <= prevEd.clientHeight + 2) {
                     rest = rest.slice(m[0].length);
                     pulled++;
                   } else {

@@ -72,15 +72,17 @@ export function layoutText(
   fontSize: number,
   frameWidth: number,
   /** "justify" elongates letters with kashida; others only set the line origin. */
-  align: "right" | "center" | "left" | "justify" = "right"
+  align: "right" | "center" | "left" | "justify" = "right",
+  kashida = 0
 ): Promise<RenderLayout> {
   ensureTauri("Print-grade rendering");
   return invoke<RenderLayout>("layout_text", {
     text,
     fontBytes: Array.from(fontBytes),
-                              fontSize,
-                              frameWidth,
-                              align,
+    fontSize,
+    frameWidth,
+    align,
+    kashida,
   });
 }
 
