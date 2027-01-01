@@ -12,7 +12,24 @@ mod shaping;
 mod shaper;
 
 use ai::{AiRequest, AiResponse};
-use shaping::{RenderLayout, ShapedRun};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use shaping::{OverlayRequest, OverlayShape, RenderLayout, ShapedRun};
+
+#[derive(Default)]
+struct OverlayFonts(Mutex<HashMap<String, Arc<Vec<u8>>>>);
+
+#[tauri::command]
+fn shape_overlay(fonts: tauri::State<'_, OverlayFonts>, font_key: String, font_bytes: Option<Vec<u8>>, lang: String, runs: Vec<OverlayRequest>) -> Result<OverlayShape, String> {
+    let font = {
+        let mut cache = fonts.0.lock().map_err(|_| "Font cache unavailable".to_string())?;
+        match font_bytes {
+            Some(b) => { let f = Arc::new(b); cache.insert(font_key, f.clone()); f }
+            None => cache.get(&font_key).cloned().ok_or_else(|| "font-not-loaded".to_string())?,
+        }
+    };
+    shaping::shape_overlay_runs(&font, &lang, &runs)
+}
 
 /// Shape a run of (Urdu) text into positioned glyphs.
 ///
@@ -30,10 +47,10 @@ fn layout_text(
     font_size: f32,
     frame_width: f32,
     align: Option<String>,
+    kashida: Option<f32>,
 ) -> Result<RenderLayout, String> {
-    // "justify" triggers kashida elongation; other values just set line origin.
     let align = align.unwrap_or_else(|| "right".to_string());
-    shaping::layout_text(&text, &font_bytes, font_size, frame_width, &align)
+    shaping::layout_text(&text, &font_bytes, font_size, frame_width, &align, kashida.unwrap_or(0.0))
 }
 
 #[tauri::command]
@@ -46,7 +63,7 @@ fn measure_text_height(
 ) -> Result<f32, String> {
     let bytes = shaper::load_font_by_key(font_key.as_deref().unwrap_or("noto-nastaliq"))?;
     let align = align.unwrap_or_else(|| "right".to_string());
-    let layout = shaping::layout_text(&text, &bytes, font_size, frame_width, &align)?;
+    let layout = shaping::layout_text(&text, &bytes, font_size, frame_width, &align, 0.0)?;
     Ok(layout.used_height)
 }
 
@@ -228,7 +245,6 @@ fn local_ai_enabled() -> bool {
     ai::is_configured()
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[tauri::command]
 fn apply_kashida_text(text: String, mode: String) -> String {
     shaper::apply_kashida_to_text(&text, &mode)
@@ -250,6 +266,11 @@ fn import_user_font_path(src_path: String) -> Result<shaper::SystemFontInfo, Str
 }
 
 #[tauri::command]
+fn delete_user_font(font_ref: String) -> Result<String, String> {
+    shaper::delete_user_font(font_ref)
+}
+
+#[tauri::command]
 fn spell_status() -> spell::SpellStatus {
     spell::status()
 }
@@ -264,8 +285,10 @@ fn add_word_to_dict(word: String) -> Result<usize, String> {
     spell::add_user_word(&word)
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(OverlayFonts::default())
         .setup(|app| {
             if let Ok(res_dir) = app.path().resource_dir() {
                 shaper::set_resource_dir(res_dir);
@@ -278,6 +301,7 @@ pub fn run() {
         account::desktop_account,
         account::desktop_ai,
         shape_text,
+        shape_overlay,
         layout_text,
         measure_text_height,
         ai_task,
@@ -301,6 +325,7 @@ pub fn run() {
             list_system_fonts,
             import_user_font,
             import_user_font_path,
+            delete_user_font,
             spell_status,
             check_spelling_offline,
             add_word_to_dict,

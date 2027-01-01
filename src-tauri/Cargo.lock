@@ -1686,8 +1686,8 @@ dependencies = [
 
 [[package]]
 name = "kashida-bezier"
-version = "2.0.0"
-source = "git+https://github.com/anos-masih/kashida-bezier?tag=v2.0.0#8835de5fb3204ae2fdb92ba8c6709dadaeea3d00"
+version = "3.2.0"
+source = "git+https://github.com/anos-masih/kashida-bezier?tag=v3.2.0#b98ce68586d74c45cba1f942f2beb9ee7be6c6b2"
 dependencies = [
  "raqim-kashida",
  "rustybuzz",
@@ -2811,7 +2811,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "safhasaz"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kashida-bezier",
  "kashida-rs",

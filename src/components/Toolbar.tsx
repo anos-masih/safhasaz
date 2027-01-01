@@ -65,13 +65,28 @@ function applyPatchToAllPages(
       const firstFrame = firstPage?.frames.find((f) => f.isPageFrame) ?? firstPage?.frames[0];
       if (!firstPage || !firstFrame) return s;
 
-      const mergedText = s.pages
-        .map((pg) => {
-          const mf = pg.frames.find((fr) => fr.isPageFrame) ?? pg.frames[0];
-          return mf && (!mf.kind || mf.kind === "text") ? (mf.text ?? "") : "";
-        })
+      const frameEntries = s.pages
+        .map((pg) => pg.frames.find((fr) => fr.isPageFrame) ?? pg.frames[0])
+        .filter((mf): mf is TextFrame => !!mf && (!mf.kind || mf.kind === "text"));
+
+      const mergedText = frameEntries
+        .map((mf) => mf.text ?? "")
         .filter((t) => t.trim().length > 0)
         .join("\n");
+
+      const stripProp = (raw: string) => {
+        if (!clearInlineProp) return raw;
+        const re = new RegExp(`\\s*${clearInlineProp}\\s*:[^;"']+;?`, "gi");
+        return raw.replace(re, "");
+      };
+
+      const mergedHtml = frameEntries
+        .map((mf) => {
+          const base = mf.html && mf.html.trim().length > 0 ? mf.html : textToHtml(mf.text ?? "");
+          return stripProp(base);
+        })
+        .filter((h) => h.trim().length > 0)
+        .join("");
 
       return {
         past: [...s.past, s.pages].slice(-100),
@@ -86,7 +101,7 @@ function applyPatchToAllPages(
                 ...firstFrame,
                 ...p,
                 text: mergedText,
-                html: textToHtml(mergedText),
+                html: mergedHtml || textToHtml(mergedText),
               },
             ],
           },
@@ -189,7 +204,12 @@ export function Toolbar() {
           setSelFormats({ bold: false, italic: false, underline: false, hasSelection: false });
         }
 
-        const start = range.startContainer;
+        let start: Node = range.startContainer;
+        if (start === host) {
+          const tw = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+          const firstText = tw.nextNode();
+          if (firstText) start = firstText;
+        }
         const element = start instanceof Element ? start : start.parentElement;
         if (element) {
           const css = getComputedStyle(element);
@@ -230,8 +250,9 @@ export function Toolbar() {
   const defaults = scope === "document" ? documentTypography(pages) : f;
 
   function formatTypography(property: TypographyProperty, value: string, typographyPatch: Partial<FrameTypography>) {
-    if (isAllPagesSelected()) {
+    if (isAllPagesSelected() || document.body.dataset.allPagesSelected === "1") {
       applyPatchToAllPages(typographyPatch, property);
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent("safhasaz-reselect-all")), 160);
       return;
     }
     let target = typography.current;
@@ -257,6 +278,17 @@ export function Toolbar() {
     formatTypography("font-size", `${size}px`, { fontSize: size });
     setMetrics((prev) => (prev ? { ...prev, size } : prev));
   };
+
+  useEffect(() => {
+    const onStep = (e: Event) => {
+      const delta = (e as CustomEvent<number>).detail || 0;
+      if (!delta) return;
+      const base = (scope === "context" ? metrics?.size : null) ?? (scope === "document" ? documentTypography(useDoc.getState().pages)?.fontSize : useDoc.getState().getSelectedFrame()?.frame.fontSize) ?? 18;
+      setSize(Math.round(base + delta));
+    };
+    window.addEventListener("safhasaz-font-step", onStep);
+    return () => window.removeEventListener("safhasaz-font-step", onStep);
+  });
 
   // True when text is currently selected inside an editor
   const hasSelection = () => {
@@ -360,13 +392,29 @@ export function Toolbar() {
     <Group label="Font">
     <Select
     ariaLabel="Font"
-    value={current?.font || defaults?.fontKey || "noto-nastaliq"}
+    value={current?.font || defaults?.fontKey || "safhasaz-nastaliq"}
     disabled={dis}
     onChange={(v) => {
       if (v === "__import_font__") { fontInputRef.current?.click(); return; }
+      if (v === "__delete_font__") {
+        const curFont = current?.font || defaults?.fontKey || "";
+        if (!curFont || curFont === "safhasaz-nastaliq") return;
+        if (!window.confirm(`Delete imported font "${curFont}" from SafhaSaz?`)) return;
+        void invoke<string>("delete_user_font", { fontRef: curFont })
+          .then((removed) => {
+            setSysFontOptions((prev) => prev.filter((o) => o.value !== curFont && !o.value.includes(removed)));
+            formatTypography("font-family", `"${getFont("safhasaz-nastaliq").cssFamily}", serif`, { fontKey: "safhasaz-nastaliq" });
+          })
+          .catch((err) => window.alert(String(err)));
+        return;
+      }
       formatTypography("font-family", `"${getFont(v).cssFamily}", serif`, { fontKey: v });
     }}
-    options={[...FONT_OPTIONS, ...sysFontOptions]}
+    options={[
+      ...FONT_OPTIONS,
+      ...sysFontOptions,
+      { value: "__delete_font__", label: "Delete selected imported font…" },
+    ]}
     className="w-[170px]"
     />
     </Group>
@@ -421,20 +469,20 @@ export function Toolbar() {
     <TypeGlyph letter="B" bold />
     </Toggle>
     <Toggle
-    active={selFormats.hasSelection ? selFormats.italic : !!f?.italic}
-    disabled={dis}
-    tip="Italic"
-    onClick={() => styleCmd("italic", "italic")}
-    >
-    <TypeGlyph letter="I" italic />
-    </Toggle>
-    <Toggle
     active={selFormats.hasSelection ? selFormats.underline : !!f?.underline}
     disabled={dis}
     tip="Underline"
     onClick={() => styleCmd("underline", "underline")}
     >
     <TypeGlyph letter="U" underline />
+    </Toggle>
+    <Toggle
+    active={selFormats.hasSelection ? selFormats.italic : !!f?.italic}
+    disabled={dis}
+    tip="Italic"
+    onClick={() => styleCmd("italic", "italic")}
+    >
+    <TypeGlyph letter="I" italic />
     </Toggle>
       </div>
       <div className="flex h-[26px] items-center justify-center gap-0.5 rounded-md border border-line bg-paper/60 px-1">

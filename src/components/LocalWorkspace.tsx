@@ -50,7 +50,8 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
     const dirty = useDoc((s) => s.dirty);
     const filePath = useDoc((s) => s.filePath);
     const fileName = useDoc((s) => s.fileName);
-    const hasDocument = dirty || !!filePath;
+    const pageCount = useDoc((s) => s.pages.length);
+    const hasDocument = dirty || !!filePath || pageCount > 0;
 
     function remember(entry: RecentDocument) {
         setRecents((prev) => {
@@ -219,7 +220,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         {hasDocument && (
             <button className="resume-document" onClick={() => setView("editor")}>
             <span>
-            Continue editing <strong>{fileName}</strong>
+            ← Back to editor / tabs: <strong>{fileName}</strong>
             {dirty ? " · Unsaved changes" : ""}
             </span>
             <span aria-hidden="true">→</span>

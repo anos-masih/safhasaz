@@ -610,3 +610,37 @@ pub fn import_user_font_path(src_path: String) -> Result<SystemFontInfo, String>
     let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
     import_user_font(file_name, bytes)
 }
+
+
+pub fn delete_user_font(font_ref: String) -> Result<String, String> {
+    let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
+    let dir = std::path::PathBuf::from(home).join(".local/share/fonts/safhasaz");
+    let canon_dir = std::fs::canonicalize(&dir)
+        .map_err(|_| "SafhaSaz user font folder not found".to_string())?;
+
+    let cleaned = font_ref.trim().trim_start_matches("sys:");
+    let direct = std::path::PathBuf::from(cleaned);
+    let candidate = if direct.is_absolute() {
+        direct
+    } else if dir.join(format!("{cleaned}.ttf")).exists() {
+        dir.join(format!("{cleaned}.ttf"))
+    } else if dir.join(format!("{cleaned}.otf")).exists() {
+        dir.join(format!("{cleaned}.otf"))
+    } else {
+        dir.join(cleaned)
+    };
+
+    let canon_target = std::fs::canonicalize(&candidate)
+        .map_err(|_| format!("Imported font not found: {cleaned}"))?;
+    if !canon_target.starts_with(&canon_dir) {
+        return Err("Only fonts imported into SafhaSaz can be deleted".into());
+    }
+    let removed_name = canon_target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(cleaned)
+        .to_string();
+    std::fs::remove_file(&canon_target).map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("fc-cache").arg("-f").arg(&dir).output();
+    Ok(removed_name)
+}

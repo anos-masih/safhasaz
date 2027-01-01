@@ -20,16 +20,16 @@ const ACTIONS: {
   replaces: boolean;
 }[] = [
   { action: "rephrase", label: "Rephrase", title: "Rephrase selection", replaces: true },
-{ action: "grammar", label: "Grammar", title: "Fix grammar", replaces: true },
-{ action: "shorten", label: "Shorter", title: "Make shorter", replaces: true },
-{ action: "expand", label: "Longer", title: "Make longer", replaces: true },
-{ action: "formal", label: "Formal", title: "Formal tone", replaces: true },
-{ action: "casual", label: "Casual", title: "Casual tone", replaces: true },
-{ action: "simplify", label: "Simplify", title: "Simplify text", replaces: true },
-{ action: "caption", label: "Caption", title: "Make caption", replaces: true },
-{ action: "define", label: "Define", title: "Meaning / define", replaces: false },
-{ action: "translate_en", label: "→ EN", title: "Translate → English", replaces: true },
-{ action: "translate_ur", label: "→ UR", title: "Translate → Urdu", replaces: true },
+  { action: "grammar", label: "Grammar", title: "Fix grammar", replaces: true },
+  { action: "shorten", label: "Shorter", title: "Make shorter", replaces: true },
+  { action: "expand", label: "Longer", title: "Make longer", replaces: true },
+  { action: "formal", label: "Formal", title: "Formal tone", replaces: true },
+  { action: "casual", label: "Casual", title: "Casual tone", replaces: true },
+  { action: "simplify", label: "Simplify", title: "Simplify text", replaces: true },
+  { action: "caption", label: "Caption", title: "Make caption", replaces: true },
+  { action: "define", label: "Define", title: "Meaning / define", replaces: false },
+  { action: "translate_en", label: "→ EN", title: "Translate → English", replaces: true },
+  { action: "translate_ur", label: "→ UR", title: "Translate → Urdu", replaces: true },
 ];
 
 /**
@@ -239,7 +239,7 @@ export function SelectionMenu() {
       </div>
     ) : (
       <div className="flex flex-col gap-1">
-      <div className="flex flex-row flex-wrap items-center gap-1">
+      <div className="flex max-w-[330px] flex-row flex-wrap items-center gap-0.5">
       <span
       title={`${sel.text.length} characters selected`}
       className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"
@@ -253,7 +253,7 @@ export function SelectionMenu() {
         title={a.title}
         disabled={!!busy}
         onClick={() => run(a.action, a.replaces)}
-        className="whitespace-nowrap rounded-md px-2 py-1 text-xs text-ink transition-colors hover:bg-accent hover:text-white disabled:opacity-50"
+        className="whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-ink transition-colors hover:bg-accent hover:text-white disabled:opacity-50"
         >
         {a.label}
         {busy === a.action ? "…" : ""}
@@ -263,9 +263,9 @@ export function SelectionMenu() {
       <button
       title="Custom AI prompt"
       onClick={() => setShowCustom((v) => !v)}
-      className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-accent-deep hover:bg-paper-edge"
+      className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-deep hover:bg-paper-edge"
       >
-      ✏️ Custom
+      Custom
       </button>
 
       <button

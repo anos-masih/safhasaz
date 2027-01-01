@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { TextFrame, useDoc } from "../lib/store";
 import { SuggestionLayer } from "./SuggestionLayer";
-import { CanvasRichEditor } from "./CanvasRichEditor";
+import { RichEditor } from "./RichEditor";
 import { ResizeHandles } from "./ResizeHandles";
 import { useFrameTransform } from "./useFrameTransform";
 import { Shape } from "./shapes";
@@ -37,6 +37,18 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
   useEffect(() => {
     ensureAllDocumentFonts(frameFontKeys(frame)).catch(() => {});
   }, [frame.fontKey, frame.html]);
+
+  useEffect(() => {
+    if (!frame.isPageFrame) return;
+    const onRm = (ev: Event) => {
+      const fid = (ev as CustomEvent<{ frameId: string }>).detail?.frameId;
+      if (fid !== frame.id) return;
+      const doc = useDoc.getState();
+      if (doc.pages.length > 1) doc.removePage(pageId);
+    };
+    window.addEventListener("safhasaz-remove-empty-page", onRm);
+    return () => window.removeEventListener("safhasaz-remove-empty-page", onRm);
+  }, [frame.id, frame.isPageFrame, pageId]);
 
   function handleRichChange(html: string, text: string, checkpoint = false) {
     updateFrame(pageId, frame.id, { html, text }, checkpoint);
@@ -96,9 +108,10 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
       }
     }
 
-    // If user pressed Enter onto an empty overflow line, follow cursor to next page;
-    // otherwise keep focus on the page being edited.
-    if (!overflowText.trim() && nextFrame) {
+    // If user pressed Enter onto an empty overflow line OR pasted a block that
+    // overflowed onto the next page, follow the cursor onto the next page.
+    const recentPaste = Date.now() - ((window as unknown as { __safhasazPasteAt?: number }).__safhasazPasteAt ?? 0) < 1200;
+    if ((!overflowText.trim() || recentPaste) && nextFrame) {
       useDoc.getState().setActivePage(nextPage.id);
       useDoc.getState().selectFrame(nextFrame.id);
       const fid = nextFrame.id;
@@ -106,12 +119,12 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
         const target = document.querySelector<HTMLElement>(`.text-frame-edit[data-frame-id="${fid}"]`);
         if (!target) return;
         target.focus();
-        target.scrollIntoView({ block: "nearest" });
+        target.scrollIntoView({ block: "start" });
         const ws = window.getSelection();
         if (ws) {
           const rr = document.createRange();
           rr.selectNodeContents(target);
-          rr.collapse(true);
+          rr.collapse(!recentPaste);
           ws.removeAllRanges();
           ws.addRange(rr);
         }
@@ -132,8 +145,8 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
     color: frame.color,
     lineHeight: frame.lineHeight,
     letterSpacing: frame.letterSpacing ? `${frame.letterSpacing}px` : undefined,
-    marginTop: -Math.round(frame.fontSize * 0.32),
-    paddingTop: 6,
+    paddingTop: 8,
+    paddingBottom: 6,
   };
 
   const isPage = frame.isPageFrame;
@@ -223,7 +236,7 @@ export function TextFrameView({ pageId, frame }: { pageId: string; frame: TextFr
           onApply={applyCorrection}
         />
       ) : (
-        <CanvasRichEditor
+        <RichEditor
           frameId={frame.id}
           readOnly={mode === "preview"}
           html={frame.html}

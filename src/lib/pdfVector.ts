@@ -224,7 +224,9 @@ async function drawTextFrame(doc: jsPDF, frame: TextFrame): Promise<void> {
   let layout: RenderLayout;
   try {
     const font = await loadFontBytes(frame.fontKey);
-    layout = await layoutText(frame.text, font, frame.fontSize, frame.width, frame.align);
+    let kashida = 0;
+    try { kashida = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0") || 0; } catch {}
+    layout = await layoutText(frame.text, font, frame.fontSize, frame.width, frame.align, kashida);
   } catch {
     return; // shaping failed for this frame — leave it blank rather than fail all
   }

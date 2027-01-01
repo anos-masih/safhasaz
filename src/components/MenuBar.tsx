@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { THEMES, applyTheme, getTheme, type ThemeId } from "../lib/theme";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useWorkspace } from "../lib/workspace";
 import { isTauri } from "../lib/tauri";
@@ -41,6 +43,15 @@ export function MenuBar() {
   const sel = useSelectedFrame();
   const aiOpen = useUi((s) => s.aiPanelOpen);
   const toggleAi = useUi((s) => s.toggleAiPanel);
+  const [theme, setTheme] = useState<ThemeId>(() => getTheme());
+  useEffect(() => {
+    const onTheme = (ev: Event) => {
+      const next = (ev as CustomEvent<ThemeId>).detail;
+      if (next) setTheme(next);
+    };
+    window.addEventListener("safhasaz-theme", onTheme);
+    return () => window.removeEventListener("safhasaz-theme", onTheme);
+  }, []);
   const toggleObjectBar = useUi((s) => s.toggleObjectBar);
   const setPrintOpen = useUi((s) => s.setPrintOpen);
   const setOcrOpen = useUi((s) => s.setOcrOpen);
@@ -102,12 +113,13 @@ export function MenuBar() {
           <MenuItem onSelect={() => importPdfDocument()}>Import PDF…</MenuItem>
           <MenuItem onSelect={() => importInpageDocument()}>Import InPage (.inp)…</MenuItem>
           <MenuSeparator />
-          <MenuItem onSelect={() => saveDocument()} shortcut={`${MOD}S`}>Save</MenuItem>
+          <MenuItem onSelect={() => saveDocument()} shortcut={`${MOD}S`}>Save (.safhasaz)</MenuItem>
           <MenuItem onSelect={() => saveDocumentAs()} shortcut={`${SMOD}S`}>{isTauri() ? "Save As…" : "Save a copy…"}</MenuItem>
           {!isTauri() && <MenuItem onSelect={downloadDocument}>Download .safhasaz</MenuItem>}
           <MenuSeparator />
           <MenuItem onSelect={() => setPrintOpen(true)} shortcut={`${MOD}P`}>Print…</MenuItem>
           <MenuItem onSelect={() => setPrintOpen(true)}>Export PDF…</MenuItem>
+          <MenuItem disabled onSelect={() => {}}>Export InPage (.inp) — coming soon</MenuItem>
         </Menu>
 
         <Menu label="Edit">
@@ -130,6 +142,21 @@ export function MenuBar() {
           <MenuSeparator />
           <MenuItem onSelect={toggleObjectBar}>Toggle frame bar</MenuItem>
           <MenuItem onSelect={toggleAi}>Toggle AI panel</MenuItem>
+          <MenuSeparator />
+          {THEMES.map((t) => (
+            <MenuItem
+              key={t.id}
+              onSelect={() => { applyTheme(t.id); setTheme(t.id); }}
+            >
+              <span className="inline-flex items-center gap-2">
+                <span
+                  style={{ width: 10, height: 10, borderRadius: 999, background: t.swatch, border: "1px solid rgba(128,128,128,0.45)", display: "inline-block" }}
+                />
+                <span>{t.label}</span>
+                {theme === t.id ? <span className="ml-1">✓</span> : null}
+              </span>
+            </MenuItem>
+          ))}
         </Menu>
 
         <Menu label="Insert">

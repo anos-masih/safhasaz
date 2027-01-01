@@ -15,6 +15,7 @@
   --surface: #ffffff;
   --line: #dedede;
   --accent: #171717;
+  --selection-bg: rgba(23, 23, 23, 0.18);
   --accent-deep: #000000;
   --accent-fg: #ffffff;
   --danger: #b91c1c;
@@ -31,6 +32,7 @@
   --surface: #111827;
   --line: #334155;
   --accent: #e2e8f0;
+  --selection-bg: rgba(51, 65, 85, 0.28);
   --accent-deep: #ffffff;
   --accent-fg: #0f172a;
   --danger: #f87171;
@@ -45,6 +47,7 @@
   --surface: #ffffff;
   --line: #cfd9d6;
   --accent: #0f5c54;
+  --selection-bg: rgba(15, 92, 84, 0.22);
   --accent-deep: #093e38;
   --accent-fg: #ffffff;
   --danger: #b91c1c;
@@ -201,7 +204,6 @@ body.harfsaz-exporting .text-frame.selected {
   border: none;
   background: transparent;
   resize: none;
-  overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
   vertical-align: top;        /* text starts at the top, not centered */
@@ -486,3 +488,410 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
 .recent-page {
   color: var(--ink-soft) !important;
 }
+
+.text-frame-edit.shaped-text { -webkit-text-fill-color: transparent; caret-color: var(--paper-caret, #111111); transform: translateZ(0); }
+.text-frame-edit.shaped-text li::marker { -webkit-text-fill-color: currentcolor; }
+.shaped-text-layer { position: absolute; pointer-events: none; }
+
+
+
+
+.text-frame-edit, .text-frame-edit u { text-decoration-skip-ink: none !important; }
+.text-frame-edit.shaped-text,
+.text-frame-edit.shaped-text * {
+  text-decoration-color: transparent !important;
+  text-decoration-skip-ink: none !important;
+}
+
+/* Ensure empty lines always keep full line-box height so WebKitGTK paints the blinking caret */
+.text-frame-edit div {
+  min-height: 1.7em;
+}
+.text-frame-edit.shaped-text {
+  caret-color: var(--paper-caret, #111111) !important;
+}
+
+/* Native text-only multi-page Ctrl+A highlight (zero border flooding empty space) */
+::highlight(safhasaz-all-pages) {
+  background-color: rgba(59, 130, 246, 0.28);
+}
+
+/* Bulletproof blinking caret when editor is completely empty (WebKitGTK skips painting native caret on empty RTL <br>) */
+@keyframes safhasaz-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.text-frame-edit[data-empty="1"]:focus {
+  position: relative;
+}
+.text-frame-edit[data-empty="1"]:focus::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  width: 1.5px;
+  height: 1.35em;
+  background: var(--ink);
+  pointer-events: none;
+  animation: safhasaz-caret-blink 1.05s steps(1, end) infinite;
+}
+.text-frame-edit[dir="rtl"][data-empty="1"]:focus::after {
+  right: 12px;
+}
+.text-frame-edit[dir="ltr"][data-empty="1"]:focus::after {
+  left: 12px;
+}
+
+
+/* safhasaz-selection-fix */
+::selection,
+.text-frame-edit::selection,
+.text-frame-edit *::selection {
+  background: var(--selection-bg, rgba(15, 92, 84, 0.22)) !important;
+  color: inherit !important;
+}
+.text-frame-edit {
+  overflow: visible !important;
+}
+
+/* === SAFHASAZ_V030_SLATE_FIX === */
+:root[data-theme="slate"] {
+  color-scheme: dark;
+}
+
+/* Ribbon / toolbar / paragraph-bar controls in Midnight Slate */
+:root[data-theme="slate"] select,
+:root[data-theme="slate"] .toolbar select,
+:root[data-theme="slate"] .paragraph-bar select,
+:root[data-theme="slate"] input[type="number"],
+:root[data-theme="slate"] input[type="text"],
+:root[data-theme="slate"] textarea {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+}
+
+:root[data-theme="slate"] select option,
+:root[data-theme="slate"] select optgroup {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+/* Fix white Tailwind utility buttons inside editor toolbars/ribbons (NOT the white page canvas) */
+:root[data-theme="slate"] header .bg-white,
+:root[data-theme="slate"] nav .bg-white,
+:root[data-theme="slate"] aside .bg-white,
+:root[data-theme="slate"] .toolbar .bg-white,
+:root[data-theme="slate"] .paragraph-bar .bg-white,
+:root[data-theme="slate"] .tool-rail .bg-white,
+:root[data-theme="slate"] button.bg-white,
+:root[data-theme="slate"] [role="combobox"].bg-white,
+:root[data-theme="slate"] [class*="bg-white/"]:not(.page):not(.page-sheet):not(.canvas-page) {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+}
+
+/* Ensure dropdown/control text stays crisp on dark slate */
+:root[data-theme="slate"] button:not(.btn-primary):not(.bg-accent):not([data-variant="primary"]):not([class*="export"]),
+:root[data-theme="slate"] [role="combobox"],
+:root[data-theme="slate"] select {
+  color: #f1f5f9;
+}
+
+:root[data-theme="slate"] select:hover,
+:root[data-theme="slate"] button:hover:not(:disabled):not(.btn-primary):not(.bg-accent):not([class*="export"]) {
+  border-color: #64748b !important;
+}
+
+/* Left tool rail active button (e.g. Select) */
+:root[data-theme="slate"] aside button[aria-pressed="true"],
+:root[data-theme="slate"] aside button.active,
+:root[data-theme="slate"] .tool-rail button.active,
+:root[data-theme="slate"] .tool-rail button[aria-pressed="true"],
+:root[data-theme="slate"] aside .bg-accent-soft,
+:root[data-theme="slate"] aside [class*="bg-stone-"],
+:root[data-theme="slate"] aside [class*="bg-zinc-1"],
+:root[data-theme="slate"] aside [class*="bg-slate-1"],
+:root[data-theme="slate"] aside [class*="bg-neutral-1"],
+:root[data-theme="slate"] aside [class*="bg-emerald-50"] {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+  border-color: #64748b !important;
+}
+
+/* Disabled toolbar/paragraph controls: muted slate, still legible */
+:root[data-theme="slate"] select:disabled,
+:root[data-theme="slate"] input:disabled,
+:root[data-theme="slate"] button:disabled {
+  background-color: #172033 !important;
+  color: #94a3b8 !important;
+  border-color: #334155 !important;
+  opacity: 0.85 !important;
+}
+
+/* MenuBar dropdown popups in Midnight Slate */
+:root[data-theme="slate"] [role="menu"],
+:root[data-theme="slate"] .menu-popup,
+:root[data-theme="slate"] .dropdown-menu {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+/* Primary Export / Print button stays crisp light-on-dark contrast */
+:root[data-theme="slate"] .bg-accent,
+:root[data-theme="slate"] .btn-primary {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+/* === END_SAFHASAZ_V030_SLATE_FIX === */
+
+/* === SAFHASAZ_V030_POLISH === */
+/* Crisp, readable Midnight Slate selection on white document paper */
+:root[data-theme="slate"] ::selection,
+:root[data-theme="slate"] .text-frame-edit::selection,
+:root[data-theme="slate"] .text-frame-edit *::selection {
+  background: rgba(51, 65, 85, 0.28) !important;
+  color: inherit !important;
+}
+
+/* Unify mismatched gray toolbar / paragraph-bar selects & buttons in Midnight Slate */
+:root[data-theme="slate"] .toolbar select,
+:root[data-theme="slate"] .toolbar button:not(.bg-accent):not(.btn-primary):not([class*="export"]),
+:root[data-theme="slate"] .paragraph-bar select,
+:root[data-theme="slate"] .paragraph-bar button,
+:root[data-theme="slate"] header select,
+:root[data-theme="slate"] header button:not(.bg-accent):not(.btn-primary):not([class*="export"]) {
+  background-image: none !important;
+}
+
+:root[data-theme="slate"] .paragraph-bar select,
+:root[data-theme="slate"] .paragraph-bar select:disabled,
+:root[data-theme="slate"] .toolbar select,
+:root[data-theme="slate"] .toolbar button[role="combobox"] {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+  opacity: 1 !important;
+}
+
+:root[data-theme="slate"] .paragraph-bar button:disabled {
+  background-color: #172033 !important;
+  color: #94a3b8 !important;
+  border-color: #334155 !important;
+  opacity: 0.9 !important;
+}
+
+/* Keep AI/Settings dialog readable in Midnight Slate if opened */
+:root[data-theme="slate"] [role="dialog"],
+:root[data-theme="slate"] .modal,
+:root[data-theme="slate"] .settings-dialog {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+/* === END_SAFHASAZ_V030_POLISH === */
+
+/* === SAFHASAZ_V030_FINAL === */
+/* --- 1. Fix broken Persian word ("فارسی") in ALL Workspace cards --- */
+.script-fa,
+.document-script.script-fa {
+  font-family: "Vazirmatn", "Noto Naskh Arabic", "Amiri", sans-serif !important;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  letter-spacing: 0 !important;
+  word-spacing: 0 !important;
+}
+
+/* --- 2. Pure cool Midnight Slate (zero warm/brown gray buttons) --- */
+:root[data-theme="slate"] {
+  color-scheme: dark;
+  --selection-bg: rgba(51, 65, 85, 0.28);
+}
+
+:root[data-theme="slate"] .editor-header,
+:root[data-theme="slate"] .toolbar,
+:root[data-theme="slate"] .paragraph-bar,
+:root[data-theme="slate"] .format-bar,
+:root[data-theme="slate"] .ribbon,
+:root[data-theme="slate"] .tool-rail,
+:root[data-theme="slate"] .status-bar {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="slate"] header select,
+:root[data-theme="slate"] header button:not(.btn-primary):not(.bg-accent):not([class*="export"]),
+:root[data-theme="slate"] .toolbar select,
+:root[data-theme="slate"] .toolbar button:not(.btn-primary):not(.bg-accent):not([class*="export"]),
+:root[data-theme="slate"] .paragraph-bar select,
+:root[data-theme="slate"] .paragraph-bar button,
+:root[data-theme="slate"] .format-bar select,
+:root[data-theme="slate"] .format-bar button,
+:root[data-theme="slate"] select,
+:root[data-theme="slate"] input[type="number"],
+:root[data-theme="slate"] input[type="text"] {
+  background-color: #1e293b !important;
+  background-image: none !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="slate"] select:hover,
+:root[data-theme="slate"] .toolbar button:hover:not(:disabled):not(.btn-primary):not(.bg-accent):not([class*="export"]),
+:root[data-theme="slate"] .paragraph-bar button:hover:not(:disabled) {
+  background-color: #273549 !important;
+  border-color: #475569 !important;
+}
+
+/* --- 3. NEW: Pitch Black (pure OLED dark chrome, crisp white paper canvas) --- */
+:root[data-theme="pitchblack"] {
+  color-scheme: dark;
+  --ink: #f5f5f5;
+  --ink-soft: #a3a3a3;
+  --paper: #121212;
+  --paper-edge: #000000;
+  --surface: #0a0a0a;
+  --line: #262626;
+  --accent: #f5f5f5;
+  --selection-bg: rgba(0, 0, 0, 0.22);
+  --accent-deep: #ffffff;
+  --accent-fg: #000000;
+  --danger: #f87171;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.75);
+}
+
+[data-theme="pitchblack"] .editor-header::before,
+[data-theme="pitchblack"] .workspace-heading::before {
+  filter: brightness(0) invert(1); opacity: 0.42 !important; z-index: 0;
+}
+
+:root[data-theme="pitchblack"] .editor-header,
+:root[data-theme="pitchblack"] .toolbar,
+:root[data-theme="pitchblack"] .paragraph-bar,
+:root[data-theme="pitchblack"] .format-bar,
+:root[data-theme="pitchblack"] .ribbon,
+:root[data-theme="pitchblack"] .tool-rail,
+:root[data-theme="pitchblack"] .status-bar,
+:root[data-theme="pitchblack"] aside {
+  background-color: #050505 !important;
+  border-color: #222222 !important;
+  color: #f5f5f5 !important;
+}
+
+:root[data-theme="pitchblack"] select,
+:root[data-theme="pitchblack"] input[type="number"],
+:root[data-theme="pitchblack"] input[type="text"],
+:root[data-theme="pitchblack"] textarea,
+:root[data-theme="pitchblack"] .toolbar button:not(.btn-primary):not(.bg-accent):not([class*="export"]),
+:root[data-theme="pitchblack"] .paragraph-bar button,
+:root[data-theme="pitchblack"] .format-bar button,
+:root[data-theme="pitchblack"] button.bg-white,
+:root[data-theme="pitchblack"] [role="combobox"] {
+  background-color: #141414 !important;
+  background-image: none !important;
+  color: #f5f5f5 !important;
+  border-color: #2e2e2e !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="pitchblack"] select option,
+:root[data-theme="pitchblack"] select optgroup,
+:root[data-theme="pitchblack"] [role="menu"],
+:root[data-theme="pitchblack"] .menu-popup,
+:root[data-theme="pitchblack"] .dropdown-menu,
+:root[data-theme="pitchblack"] [role="dialog"] {
+  background-color: #0f0f0f !important;
+  color: #f5f5f5 !important;
+  border-color: #262626 !important;
+}
+
+:root[data-theme="pitchblack"] select:disabled,
+:root[data-theme="pitchblack"] button:disabled {
+  background-color: #0d0d0d !important;
+  color: #737373 !important;
+  border-color: #222222 !important;
+  opacity: 0.9 !important;
+}
+
+:root[data-theme="pitchblack"] aside button[aria-pressed="true"],
+:root[data-theme="pitchblack"] aside button.active,
+:root[data-theme="pitchblack"] .tool-rail button.active {
+  background-color: #262626 !important;
+  color: #ffffff !important;
+  border-color: #525252 !important;
+}
+
+:root[data-theme="pitchblack"] .bg-accent,
+:root[data-theme="pitchblack"] .btn-primary {
+  background-color: #f5f5f5 !important;
+  color: #000000 !important;
+  border-color: #f5f5f5 !important;
+}
+
+/* --- 4. White paper canvas + CRISP dark cursor & selection for BOTH dark themes --- */
+:root[data-theme="slate"] .text-frame-edit,
+:root[data-theme="slate"] [contenteditable="true"],
+:root[data-theme="slate"] [contenteditable="true"] * {
+  caret-color: #0f172a !important;
+}
+
+:root[data-theme="pitchblack"] .text-frame-edit,
+:root[data-theme="pitchblack"] [contenteditable="true"],
+:root[data-theme="pitchblack"] [contenteditable="true"] * {
+  caret-color: #000000 !important;
+}
+
+:root[data-theme="slate"] ::selection,
+:root[data-theme="slate"] .text-frame-edit::selection,
+:root[data-theme="slate"] .text-frame-edit *::selection {
+  background: rgba(51, 65, 85, 0.28) !important;
+  color: inherit !important;
+}
+
+:root[data-theme="pitchblack"] ::selection,
+:root[data-theme="pitchblack"] .text-frame-edit::selection,
+:root[data-theme="pitchblack"] .text-frame-edit *::selection {
+  background: rgba(0, 0, 0, 0.22) !important;
+  color: inherit !important;
+}
+/* === END_SAFHASAZ_V030_FINAL === */
+
+/* === SAFHASAZ_CARET_FIX === */
+:root,
+:root[data-theme="mono"] {
+  --paper-caret: #111111;
+}
+:root[data-theme="emerald"] {
+  --paper-caret: #093e38;
+}
+:root[data-theme="slate"] {
+  --paper-caret: #0f172a;
+}
+:root[data-theme="pitchblack"] {
+  --paper-caret: #000000;
+}
+
+/* Override shaped-text & empty-line blinking caret on white paper in all themes */
+.text-frame-edit,
+.text-frame-edit.shaped-text,
+.text-frame-edit * {
+  caret-color: var(--paper-caret, #111111) !important;
+}
+
+:root[data-theme="slate"] .text-frame-edit::before,
+:root[data-theme="slate"] .text-frame-edit::after,
+:root[data-theme="slate"] .text-frame-edit > br::before {
+  background-color: #0f172a !important;
+  border-color: #0f172a !important;
+}
+
+:root[data-theme="pitchblack"] .text-frame-edit::before,
+:root[data-theme="pitchblack"] .text-frame-edit::after,
+:root[data-theme="pitchblack"] .text-frame-edit > br::before {
+  background-color: #000000 !important;
+  border-color: #000000 !important;
+}
+/* === END_SAFHASAZ_CARET_FIX === */
