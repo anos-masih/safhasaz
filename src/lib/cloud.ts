@@ -56,7 +56,7 @@ export async function cloudMe(): Promise<CloudMe | null> {
 export async function cloudAi<T>(body: Record<string, unknown>): Promise<T> {
   if (isTauri()) {
     const result = await invoke<{status:number;body:T & {error?:string;code?:"auth"|"quota"}}>("desktop_ai", {body});
-    if (result.status >= 400) throw new CloudError(result.body.error ?? "Harfsaz AI is unavailable.", result.status, result.body.code);
+    if (result.status >= 400) throw new CloudError(result.body.error ?? "AI provider is unavailable.", result.status, result.body.code);
     return result.body;
   }
   let r: Response;
@@ -68,7 +68,7 @@ export async function cloudAi<T>(body: Record<string, unknown>): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new CloudError("Could not reach Harfsaz AI — check your connection.", 0);
+    throw new CloudError("Could not reach your AI provider — check your connection.", 0);
   }
   const j = (await r.json().catch(() => ({}))) as { error?: string; code?: "auth" | "quota" } & T;
   if (!r.ok) {

@@ -34,7 +34,7 @@ export function UpgradeDialog() {
     },
   ];
 
-  const subtitle = !signedIn ? "Sign in to use Harfsaz AI — free, no card needed."
+  const subtitle = !signedIn ? "Configure your AI API key in Assistant settings."
     : `${remaining.toLocaleString()} AI actions left ${cloud?.window === "month" ? "this month" : "today"}.`;
 
   return (
@@ -48,7 +48,7 @@ export function UpgradeDialog() {
           <div className="flex items-start justify-between border-b border-line px-6 py-4">
             <div>
               <Dialog.Title className="flex items-center gap-2 text-lg font-semibold">
-                <Sparkles size={18} /> Harfsaz AI plans
+                <Sparkles size={18} /> AI provider settings
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-ink-soft">{subtitle}</Dialog.Description>
             </div>
@@ -90,7 +90,7 @@ export function UpgradeDialog() {
           </div>
 
           <div className="border-t border-line px-6 py-3 text-center text-xs text-ink-soft">
-            Plans cover Harfsaz AI on desktop and web. Text and scans you submit to AI are sent securely for processing.
+            Requests go directly to your configured AI provider. Text and scans you submit to AI are sent securely for processing.
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -229,7 +229,7 @@ export function aiKeyPresent(): Promise<boolean> {
 
 /** Name of the active AI provider (Claude / DeepSeek / Mistral / OpenAI / Claude CLI). */
 export function aiProvider(): Promise<string> {
-  return Promise.resolve("Harfsaz AI");
+  return Promise.resolve("SafhaSaz AI");
 }
 
 export interface AiSettingsView {

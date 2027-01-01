@@ -35,7 +35,7 @@ export function StatusBar() {
     .reduce((sum, t) => sum + t.split(/\s+/).length, 0);
 
   return (
-    <footer className="editor-status flex shrink-0 items-center justify-between gap-4 overflow-x-auto whitespace-nowrap border-t border-line bg-paper px-4 py-1 text-[11px] text-ink-soft">
+    <footer className="safhasaz-statusbar editor-status flex shrink-0 items-center justify-between gap-4 overflow-x-auto whitespace-nowrap border-t border-line bg-paper px-4 py-1 text-[11px] text-ink-soft">
       <div className="flex items-center gap-4">
         <SaveStatus
           dirty={dirty}
