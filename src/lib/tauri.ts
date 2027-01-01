@@ -295,6 +295,11 @@ export function importInpage(path: string): Promise<InpageDoc> {
   return invoke<InpageDoc>("import_inpage", { path });
 }
 
+export function importInpageBytes(bytes: Uint8Array | number[]): Promise<InpageDoc> {
+  const arr = bytes instanceof Uint8Array ? Array.from(bytes) : bytes;
+  return invoke<InpageDoc>("import_inpage_bytes", { bytes: arr });
+}
+
 export interface OverlayRun { glyphs: { id: number; x: number; y: number }[]; advance: number; missing: boolean; }
 export interface OverlayShape { units_per_em: number; runs: OverlayRun[]; outlines: Record<string, string>; }
 export function shapeOverlay(fontKey: string, fontBytes: Uint8Array | null, lang: string, runs: { text: string; rtl: boolean }[]): Promise<OverlayShape> {

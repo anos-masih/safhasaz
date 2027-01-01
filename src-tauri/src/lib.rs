@@ -142,6 +142,12 @@ fn import_inpage(path: String) -> Result<inpage::InpageDoc, String> {
     inpage::extract_text(&bytes)
 }
 
+/// Android SAF content:// compatible .inp importer taking raw bytes.
+#[tauri::command]
+fn import_inpage_bytes(bytes: Vec<u8>) -> Result<inpage::InpageDoc, String> {
+    inpage::extract_text(&bytes)
+}
+
 /// List installed system printers (CUPS via lpstat).
 #[tauri::command]
 fn list_printers() -> Result<Vec<printing::PrinterInfo>, String> {
@@ -311,6 +317,7 @@ pub fn run() {
         ai_transform,
         ai_ocr,
         import_inpage,
+        import_inpage_bytes,
         list_printers,
         print_file,
         ai_key_present,

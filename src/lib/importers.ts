@@ -8,7 +8,7 @@
 import { open as openDialog, message } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { useDoc, DocFile, Page, TextFrame } from "./store";
-import { isTauri, importInpage } from "./tauri";
+import { isTauri, importInpage, importInpageBytes } from "./tauri";
 import { importPdfBytes } from "./importPdf";
 import { pickFile } from "./download";
 
@@ -135,7 +135,12 @@ export async function importInpageDocument(): Promise<boolean> {
 
   let result: { paragraphs: string[]; legacy_format: boolean; html?: string; default_font_size?: number };
   try {
-    result = await importInpage(picked);
+    if (picked.startsWith("content://")) {
+      const raw = await readFile(picked);
+      result = await importInpageBytes(raw);
+    } else {
+      result = await importInpage(picked);
+    }
   } catch (e) {
     await message(String(e), { title: "Could not import InPage file", kind: "error" });
     return false;
