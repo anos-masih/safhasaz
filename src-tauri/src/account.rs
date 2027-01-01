@@ -108,13 +108,13 @@ pub async fn desktop_account(app: tauri::AppHandle, action: String) -> Result<Va
 #[tauri::command]
 pub async fn desktop_ai(app: tauri::AppHandle, body: Value) -> Result<Value, String> {
     let Some(session) = load(&app) else {
-        return Ok(json!({"status":401,"body":{"error":"Sign in to use Harfsaz AI.","code":"auth"}}));
+        return Ok(json!({"status":401,"body":{"error":"Configure your AI API key in Assistant settings.","code":"auth"}}));
     };
     let response = reqwest::Client::builder().timeout(Duration::from_secs(120))
         .redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?
         .post(format!("{}/api/v1/ai",origin())).bearer_auth(&session.token).json(&body)
-        .send().await.map_err(|_|"Could not reach Harfsaz AI. Check your connection.".to_string())?;
+        .send().await.map_err(|_|"Could not reach your AI provider — check your connection.".to_string())?;
     let status = response.status().as_u16();
-    let body: Value = response.json().await.map_err(|_|"Invalid response from Harfsaz AI.".to_string())?;
+    let body: Value = response.json().await.map_err(|_|"Invalid response from SafhaSaz AI.".to_string())?;
     Ok(json!({"status":status,"body":body}))
 }

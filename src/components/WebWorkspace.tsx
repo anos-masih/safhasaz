@@ -53,7 +53,7 @@ export function WebWorkspace({children}:{children:ReactNode}) {
     await useOnlineDocuments.getState().refresh();
   }
   if(loading)return <main className="desktop-welcome"><p role="status">Opening your online workspace…</p></main>;
-  if(!profile)return <main className="desktop-welcome" dir="ltr"><div className="desktop-welcome-card"><p className="workspace-eyebrow">HARFSAZ · ONLINE WORKSPACE</p><h1>Your words, wherever you work.</h1><p>Sign in to create, save, and reopen documents in your account.</p>{error&&<p role="alert">{error}</p>}<a className="workspace-primary" href={loginUrl()}>Sign in to Harfsaz</a><a href={siteUrl("/signup?next=/app/")}>Create an account →</a></div></main>;
+  if(!profile)return <main className="desktop-welcome" dir="ltr"><div className="desktop-welcome-card"><p className="workspace-eyebrow">HARFSAZ · ONLINE WORKSPACE</p><h1>Your words, wherever you work.</h1><p>Sign in to create, save, and reopen documents in your account.</p>{error&&<p role="alert">{error}</p>}<a className="workspace-primary" href={loginUrl()}>SafhaSaz runs locally — no account required."/signup?next=/app/")}>Create an account →</a></div></main>;
   const visible=documents.filter(d=>d.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return <>
     <ShareDocumentDialog trigger={shareButton.current} document={sharing} onClose={()=>setSharing(null)}/>

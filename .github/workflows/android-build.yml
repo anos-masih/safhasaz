@@ -45,6 +45,9 @@ jobs:
             pnpm exec tauri android init --ci
           fi
 
+      - name: Generate Android icons from SafhaSaz logo
+        run: pnpm exec tauri icon public/logo-app.png
+
       - name: Build Android APK (aarch64 debug)
         run: pnpm exec tauri android build --debug --apk --target aarch64
 
