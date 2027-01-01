@@ -2,6 +2,9 @@ name: Android APK (Personal)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android-test
 
 jobs:
   build-android:
@@ -51,4 +54,3 @@ jobs:
           name: SafhaSaz-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-          

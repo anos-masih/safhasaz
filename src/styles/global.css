@@ -895,3 +895,57 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
   border-color: #000000 !important;
 }
 /* === END_SAFHASAZ_CARET_FIX === */
+
+/* === SAFHASAZ_ANDROID_MOBILE === */
+@media (max-width: 768px) {
+  .editor-header,
+  .toolbar,
+  .paragraph-bar,
+  .format-bar,
+  .status-bar {
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    flex-wrap: nowrap !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    max-width: 100vw !important;
+  }
+
+  .editor-header::-webkit-scrollbar,
+  .toolbar::-webkit-scrollbar,
+  .paragraph-bar::-webkit-scrollbar,
+  .format-bar::-webkit-scrollbar,
+  .status-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toolbar > *,
+  .paragraph-bar > *,
+  .status-bar > * {
+    flex-shrink: 0 !important;
+  }
+
+  /* Keep the bottom bar & controls easy to tap with thumb on Android */
+  .paragraph-bar,
+  .status-bar {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    gap: 6px !important;
+  }
+
+  /* Compact left tool rail on narrow screens */
+  aside.tool-rail,
+  .tool-rail {
+    width: 52px !important;
+    min-width: 52px !important;
+    overflow-y: auto !important;
+  }
+
+  /* Let document page scale smoothly within mobile viewport */
+  .page,
+  .page-sheet,
+  .canvas-page {
+    max-width: 100vw !important;
+  }
+}
+/* === END_SAFHASAZ_ANDROID_MOBILE === */
