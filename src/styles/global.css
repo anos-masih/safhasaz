@@ -941,12 +941,7 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
     overflow-y: auto !important;
   }
 
-  /* Let document page scale smoothly within mobile viewport */
-  .page,
-  .page-sheet,
-  .canvas-page {
-    max-width: 100vw !important;
-  }
+  
 }
 /* === END_SAFHASAZ_ANDROID_MOBILE === */
 
@@ -1082,3 +1077,14 @@ button.workspace-primary{background:var(--accent);color:#fff;border:1px solid va
   }
 }
 /* === END_SAFHASAZ_ANDROID_V3 === */
+
+/* === SAFHASAZ_MOBILE_PAGE_CENTER === */
+@media (max-width: 768px) {
+  .page, .page-sheet, .canvas-page {
+    max-width: none !important;
+  }
+  main, .canvas-scroll, .workspace-canvas {
+    align-items: center !important;
+  }
+}
+/* === END_SAFHASAZ_MOBILE_PAGE_CENTER === */
