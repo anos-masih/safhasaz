@@ -974,7 +974,6 @@ function clearAllDocumentPages() {
 // Bounded LRU caches for InPage-smooth typing, formatting, and cursor blink
 let globalKashidaStrength = 0;
 try {
-    const saved = Number(localStorage.getItem("safhasaz.kashidaStrength") || "0");
     globalKashidaStrength = 0; /* safhasaz_cre_default_off_v030 */
 } catch {}
 
